@@ -1,19 +1,21 @@
 """Tests for the purger command line."""
 
 import json
+import os
 import sys
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from io import StringIO
 from pathlib import Path
 
 import pytest
+from prompt_toolkit.input import create_pipe_input
 from pytest_mock import MockerFixture, MockType
-from rich.console import Console
+from rich.console import Console, RenderableType
 from rich.text import Text
 
 from purger import cli
-from purger.cli import ExitCode, app, confirm, main
+from purger.cli import ALL_CLEANUPS, TERMINAL_LOST, ExitCode, app, confirm, main
 from purger.config import Config
 from purger.measure_display import MeasureDisplay
 from purger.plugin import (
@@ -29,7 +31,16 @@ from purger.plugin import (
     once_per_run,
 )
 from purger.reports import ActionReport, PluginReport, SkipReason, Status
-from tests.conftest import EMPTY_SETTINGS, make_action, make_plugin, make_process, table_row
+from purger.selection_state import SelectionState
+from purger.terminal_screen import ScreenOutcome, run_screen
+from tests.conftest import (
+    EMPTY_SETTINGS,
+    RecordingOutput,
+    make_action,
+    make_plugin,
+    make_process,
+    table_row,
+)
 
 _SIZE = 100
 
@@ -465,7 +476,7 @@ def test_clean_interactive_yes_still_confirms_caution_and_notes_sudo(
             ),
         )
     )
-    mocker.patch.object(cli.sys.stdin, "isatty", return_value=True)
+    _pretend_terminal(mocker)
     ask = mocker.patch("purger.cli.Confirm.ask", autospec=True, return_value=False)
     run_action = mocker.patch("purger.execution.run_action", autospec=True, side_effect=_mark_done)
 
@@ -489,7 +500,7 @@ def test_clean_interrupt_at_prompt_runs_nothing(
     """Verify Ctrl-C at a prompt exits 130 without running anything."""
     # Given a prompt cancelled with Ctrl-C
     patch_registry(make_plugin(name="alpha"))
-    mocker.patch.object(cli.sys.stdin, "isatty", return_value=True)
+    _pretend_terminal(mocker)
     mocker.patch("purger.cli.Confirm.ask", autospec=True, side_effect=KeyboardInterrupt)
     run_action = mocker.patch("purger.execution.run_action", autospec=True)
 
@@ -499,6 +510,12 @@ def test_clean_interrupt_at_prompt_runs_nothing(
     # Then
     assert code == ExitCode.INTERRUPTED
     run_action.assert_not_called()
+
+
+def _pretend_terminal(mocker: MockerFixture) -> None:
+    """Make purger take standard input for a terminal, with no keys waiting in it."""
+    mocker.patch.object(cli.sys.stdin, "isatty", return_value=True)
+    mocker.patch("purger.cli.discard_typed_ahead", autospec=True)
 
 
 def _prompt_console(
@@ -526,6 +543,24 @@ def test_confirm_maps_answers(typed: str, expected: bool, mocker: MockerFixture)
 
     # When / Then
     assert confirm("Proceed?") is expected
+
+
+def test_confirm_ignores_keys_typed_before_the_question(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify only an answer to a question that a person can see approves a cleanup."""
+    # Given a yes from before the question, and a no after it shows
+    keyboard, terminal = os.openpty()
+    try:
+        with os.fdopen(terminal) as stdin:
+            monkeypatch.setattr(sys, "stdin", stdin)
+            os.write(keyboard, b"y\n")
+            monkeypatch.setattr(
+                "builtins.input", lambda *_args: os.write(keyboard, b"n\n") and stdin.readline()
+            )
+
+            # When / Then
+            assert confirm("Proceed?") is False
+    finally:
+        os.close(keyboard)
 
 
 def test_confirm_has_no_default(mocker: MockerFixture) -> None:
@@ -707,6 +742,32 @@ def test_clean_human_prints_results_table(
     assert "Status" not in out
 
 
+def test_failure_cannot_act_on_the_terminal(
+    patch_registry: Callable[..., None],
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify a file name with terminal codes cannot rewrite the results of a clean."""
+
+    # Given
+    def _fail(report: ActionReport, *, home: object, verbose: bool, interactive: bool) -> None:
+        report.status = Status.FAILED
+        report.error = "/a\x1b[2Kb\x1b]0;c\x07: denied\n/d: denied"
+
+    patch_registry(make_plugin(name="alpha"))
+    mocker.patch("purger.execution.run_action", autospec=True, side_effect=_fail)
+
+    # When
+    _run("clean", "--yes")
+
+    # Then
+    captured = capsys.readouterr()
+    output = captured.out + captured.err
+    assert "\x1b[2K" not in output
+    assert "\x1b]" not in output
+    assert "denied\n/d: denied" in output
+
+
 def test_clean_human_lists_failures_under_table(
     mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -858,7 +919,7 @@ def test_clean_interactive_caution_yes_runs_it(
             name="alpha", actions=(make_action(name="risky", risk_level=RiskLevel.CAUTION),)
         )
     )
-    mocker.patch.object(cli.sys.stdin, "isatty", return_value=True)
+    _pretend_terminal(mocker)
     mocker.patch("purger.cli.Confirm.ask", autospec=True, return_value=True)
     run_action = mocker.patch("purger.execution.run_action", autospec=True, side_effect=_mark_done)
 
@@ -1209,7 +1270,7 @@ def test_clean_verbose_shows_size_breakdown_before_prompts(
     """Verify a real clean -v shows the rows before asking anything."""
     # Given
     patch_registry(make_plugin(name="alpha", actions=(make_action(name="prune"),)))
-    mocker.patch.object(cli.sys.stdin, "isatty", return_value=True)
+    _pretend_terminal(mocker)
     seen: list[str] = []
 
     def answer(*args: object, **kwargs: object) -> bool:
@@ -1268,7 +1329,7 @@ def test_clean_verbose_skips_rows_of_actions_with_nothing_to_clean(
         )
 
     _patch_measure(mocker, side_effect=measure)
-    mocker.patch.object(cli.sys.stdin, "isatty", return_value=True)
+    _pretend_terminal(mocker)
     mocker.patch("purger.cli.Confirm.ask", autospec=True, return_value=False)
 
     # When
@@ -1369,6 +1430,7 @@ def test_each_command_starts_with_fresh_run_caches(
         actions=(
             Action(
                 name="found",
+                label="found things",
                 risk_level=RiskLevel.SAFE,
                 description="Remove found things.",
                 cleanup=DeletePaths(found_by=scan),
@@ -1469,3 +1531,207 @@ def test_clean_dry_run_with_only_a_skipped_cleanup_does_not_claim_nothing_is_lef
     assert code == ExitCode.OK
     assert "alpha/open" in captured.out + captured.err
     assert cli.NOTHING_TO_CLEAN not in captured.out + captured.err
+
+
+@pytest.fixture
+def press_keys(mocker: MockerFixture) -> Iterator[Callable[..., None]]:
+    """Give purger a terminal that can show the screen, and press keys on it."""
+    keys: list[str] = []
+    with create_pipe_input() as keyboard:
+
+        def _show(model: SelectionState) -> ScreenOutcome:
+            draw = model.render
+
+            def _draw_then_press(*, width: int, height: int) -> RenderableType:
+                # One key for each drawing, because text that arrives at once counts as a paste
+                # Ctrl-C at the end, so a screen that stays open fails the test instead of hanging it
+                keyboard.send_text(keys.pop(0) if keys else "\x03")
+                return draw(width=width, height=height)
+
+            mocker.patch.object(model, "render", side_effect=_draw_then_press)
+            return run_screen(model, input=keyboard, output=RecordingOutput())
+
+        def _press(*typed: str) -> None:
+            keys.extend(typed)
+            _pretend_terminal(mocker)
+            mocker.patch("purger.cli.terminal_can_show_screen", return_value=True)
+            mocker.patch("purger.cli.run_screen", new=_show)
+
+        yield _press
+
+
+def _tools_to_choose_from() -> tuple[Plugin, Plugin]:
+    """Return one tool with a risky action, and one with a risky and a safe action."""
+    return (
+        make_plugin(
+            name="alpha", actions=(make_action(name="risky", risk_level=RiskLevel.CAUTION),)
+        ),
+        make_plugin(
+            name="beta",
+            actions=(
+                make_action(name="other", risk_level=RiskLevel.CAUTION),
+                make_action(name="cheap"),
+            ),
+        ),
+    )
+
+
+def test_clean_on_screen_runs_what_was_selected(
+    patch_registry: Callable[..., None],
+    press_keys: Callable[..., None],
+    mocker: MockerFixture,
+) -> None:
+    """Verify Space and then a run the selected risky action and the safe ones, with no question."""
+    # Given
+    patch_registry(*_tools_to_choose_from())
+    press_keys("\x1b[B", " ", "a")
+    ask = mocker.patch("purger.cli.Confirm.ask", autospec=True)
+    run_action = mocker.patch("purger.execution.run_action", autospec=True, side_effect=_mark_done)
+
+    # When
+    code = _run("clean")
+
+    # Then
+    assert code == ExitCode.OK
+    assert [c.args[0].action.name for c in run_action.call_args_list] == ["risky", "cheap"]
+    ask.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("typed", "expected"), [("q", ExitCode.OK), ("\x03", ExitCode.INTERRUPTED)]
+)
+def test_leaving_the_screen_cleans_nothing(
+    typed: str,
+    expected: ExitCode,
+    patch_registry: Callable[..., None],
+    press_keys: Callable[..., None],
+    mocker: MockerFixture,
+) -> None:
+    """Verify both ways out clean nothing, also what --yes approved."""
+    # Given
+    patch_registry(*_tools_to_choose_from())
+    press_keys(typed)
+    run_action = mocker.patch("purger.execution.run_action", autospec=True)
+
+    # When
+    code = _run("clean", "--yes")
+
+    # Then
+    assert code == expected
+    run_action.assert_not_called()
+
+
+@pytest.mark.parametrize("error", [EOFError(), OSError("gone")])
+def test_lost_terminal_cleans_nothing(
+    error: Exception,
+    patch_registry: Callable[..., None],
+    press_keys: Callable[..., None],
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify a terminal that closes under the screen stops the run and says so."""
+    # Given
+    patch_registry(*_tools_to_choose_from())
+    press_keys()
+    mocker.patch("purger.cli.run_screen", side_effect=error)
+    run_action = mocker.patch("purger.execution.run_action", autospec=True)
+
+    # When
+    code = _run("clean")
+
+    # Then
+    assert code == ExitCode.INTERRUPTED
+    assert TERMINAL_LOST in capsys.readouterr().err
+    run_action.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("args", "can_show", "opens"),
+    [
+        (["clean"], True, True),
+        (["clean"], False, False),
+        (["clean", "alpha"], True, False),
+        (["clean", "--yes"], True, True),
+        (["clean", "--dry-run"], True, False),
+        (["clean", "--json"], True, False),
+    ],
+    ids=["terminal", "no-screen", "one-row", "yes", "dry-run", "json"],
+)
+def test_when_the_screen_opens(
+    args: list[str],
+    can_show: bool,
+    opens: bool,
+    patch_registry: Callable[..., None],
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify the screen replaces the table and the prompts only where a person can use it."""
+    # Given
+    patch_registry(*_tools_to_choose_from())
+    _pretend_terminal(mocker)
+    mocker.patch("purger.cli.terminal_can_show_screen", return_value=can_show)
+    mocker.patch("purger.cli.Confirm.ask", autospec=True, return_value=False)
+    screen = mocker.patch("purger.cli.run_screen", return_value=ScreenOutcome.CLOSE)
+
+    # When
+    code = _run(*args)
+
+    # Then
+    assert code == ExitCode.OK
+    assert screen.called is opens
+    if "--json" not in args:
+        assert ("Total" not in capsys.readouterr().out) is opens
+
+
+def test_screen_measures_the_items_it_shows(
+    press_keys: Callable[..., None], mocker: MockerFixture
+) -> None:
+    """Verify the details panel has its items without -v."""
+    # Given
+    plugin = _tools_to_choose_from()[1]
+    mocker.patch("purger.cli.discover_plugins", autospec=True, return_value={"beta": plugin})
+    measure = _patch_measure(mocker, side_effect=_fake_measure)
+    press_keys("q")
+
+    # When
+    _run("clean")
+
+    # Then
+    assert measure.call_args.kwargs["with_details"] is True
+
+
+def test_screen_lists_the_tools_that_are_running(
+    patch_registry: Callable[..., None],
+    press_keys: Callable[..., None],
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify a running app and a running tool show on the screen, not in lines that it covers."""
+    # Given
+    mocker.patch("psutil.process_iter", return_value=[make_process(cmdline=["app"])])
+    action = make_action(
+        name="open", label="Editor", skip_while_running=lambda argv: argv == ["app"]
+    )
+    patch_registry(
+        *_tools_to_choose_from(),
+        make_plugin(name="gamma", actions=(action,)),
+        make_plugin(name="delta", skip_while_running=lambda argv: argv == ["app"]),
+    )
+    press_keys()
+    states: list[SelectionState] = []
+
+    def _record(state: SelectionState) -> ScreenOutcome:
+        states.append(state)
+        return ScreenOutcome.CLOSE
+
+    mocker.patch("purger.cli.run_screen", side_effect=_record)
+
+    # When
+    _run("clean")
+
+    # Then
+    assert [(row.name, row.label) for row in states[0].busy] == [
+        ("gamma", "Editor"),
+        ("delta", ALL_CLEANUPS),
+    ]
+    assert "gamma/open" not in capsys.readouterr().err

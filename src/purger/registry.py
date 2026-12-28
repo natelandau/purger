@@ -203,7 +203,9 @@ def check_plugins(
         if (reason := reasons[index]) is None:
             usable.append(plugin)
         else:
-            skipped.append(SkippedPlugin(name=plugin.name, reason=reason))
+            # Asked again, because one public reason covers a busy tool and an unusable one
+            busy = reason is SkipReason.UNAVAILABLE and is_busy(plugin, processes=processes)
+            skipped.append(SkippedPlugin(name=plugin.name, reason=reason, is_busy=busy))
     return usable, skipped
 
 

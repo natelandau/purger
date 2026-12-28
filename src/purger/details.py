@@ -1,6 +1,7 @@
 """Build the detail rows that break an action's size down for a person to inspect."""
 
 import logging
+import re
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -9,6 +10,27 @@ from purger.reports import sum_known
 from purger.safety import invoking_home
 
 logger = logging.getLogger(__name__)
+
+# Control characters, line separators, text direction marks, invisible characters, and bytes that
+# are not UTF-8. In a name from the disk they can change the terminal, hide a difference, or fail to
+# print. The two joiners (U+200C and U+200D) are allowed, because emoji and some scripts need them.
+_UNSAFE_CHARACTERS = re.compile(
+    "[\x00-\x1f\x7f-\x9f\u061c\u200b\u200e\u200f\u2028-\u202e\u2060\u2066-\u2069"
+    "\ud800-\udfff\ufeff\U000e0000-\U000e007f]"
+)
+
+
+def printable(text: str, *, replacement: str = "\ufffd") -> str:
+    """Make a name from the disk safe to show, so it cannot rewrite what a person approves.
+
+    Args:
+        text: The name.
+        replacement: What stands in for each unsafe character.
+
+    Returns:
+        str: The name without characters that act on the terminal.
+    """
+    return _UNSAFE_CHARACTERS.sub(replacement, text)
 
 
 def tilde(path: Path) -> str:

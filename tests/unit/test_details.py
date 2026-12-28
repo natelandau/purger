@@ -4,10 +4,11 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import cast
 
+import pytest
 from pytest_mock import MockerFixture
 
 from purger.config import Config
-from purger.details import action_details, default_details, merge, tilde
+from purger.details import action_details, default_details, merge, printable, tilde
 from purger.plugin import PathSizes, PluginSettings, SizeBreakdownRow
 from tests.conftest import make_action, make_plugin
 
@@ -175,3 +176,11 @@ def test_tilde_handles_symlinked_home(tmp_path: Path, mocker: MockerFixture) -> 
 
     # When / Then
     assert tilde(real / "proj") == "~/proj"
+
+
+@pytest.mark.parametrize(
+    "character", ["\u200b", "\u200e", "\u200f", "\u061c", "\ufeff", "\U000e0041"]
+)
+def test_printable_shows_invisible_characters(character: str) -> None:
+    """Verify two names that look the same on the screen are the same."""
+    assert printable(f"a{character}b", replacement="?") == "a?b"

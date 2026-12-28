@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
+from nclutils.strings import human_size
+
 from purger.plugin import Action, Plugin, PluginSettings, SizeBreakdownRow
 
 
@@ -83,10 +85,26 @@ class PluginReport:
 
 @dataclass(frozen=True)
 class SkippedPlugin:
-    """A plugin that was not run, with the reason."""
+    """A plugin that was not run, with the reason.
+
+    `is_busy` says that its tool was running, one of the causes that share `UNAVAILABLE`.
+    """
 
     name: str
     reason: SkipReason
+    is_busy: bool = False
+
+
+def size_text(size: int | None) -> str:
+    """Format a size the same way in every table, prompt, and screen.
+
+    Args:
+        size: The size in bytes, or None when unknown.
+
+    Returns:
+        str: The readable size, or `?` when unknown.
+    """
+    return "?" if size is None else human_size(size)
 
 
 def sum_known(values: Iterable[int | None]) -> int | None:

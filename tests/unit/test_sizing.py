@@ -12,7 +12,7 @@ from nclutils.sh import CompletedCommand, ShellCommandTimeoutError
 from pytest_mock import MockerFixture
 
 from purger import sizing
-from purger.clean_flow import CleanOptions, plan_clean
+from purger.clean_flow import CleanOptions, find_candidates, plan_clean
 from purger.config import Config
 from purger.plugin import (
     Action,
@@ -900,6 +900,7 @@ def _new_action(**overrides: object) -> Action:
     """Build a new-style action that runs a command, overriding only what a test needs."""
     fields: dict[str, Any] = {
         "name": "a",
+        "label": "things",
         "risk_level": RiskLevel.SAFE,
         "description": "Remove things.",
         "cleanup": RunCommand("true"),
@@ -1281,12 +1282,12 @@ def test_delete_paths_with_raising_found_by_is_nothing_to_clean() -> None:
     report = measure_plugin(plugin, include_dangerous=False, settings=_no_settings())
 
     # When
+    opts = CleanOptions(yes=True)
     approved = plan_clean(
-        [report],
-        CleanOptions(yes=True),
+        find_candidates([report], opts=opts, on_busy=lambda _candidate: None),
+        opts=opts,
         confirm=lambda _: True,
         sudo_ready=lambda: True,
-        warn=lambda _message: None,
     )
 
     # Then
@@ -1405,12 +1406,12 @@ def test_command_without_found_arguments_is_never_offered(
 
     # When
     plugin_report = measure_plugin(plugin, include_dangerous=False, settings=EMPTY_SETTINGS)
+    opts = CleanOptions(yes=True)
     approved = plan_clean(
-        [plugin_report],
-        CleanOptions(yes=True),
+        find_candidates([plugin_report], opts=opts, on_busy=lambda _candidate: None),
+        opts=opts,
         confirm=lambda _: True,
         sudo_ready=lambda: True,
-        warn=lambda _message: None,
     )
 
     # Then

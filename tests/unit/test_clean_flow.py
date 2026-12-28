@@ -1,5 +1,6 @@
 """Tests for the clean decision flow."""
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, TypedDict
 
@@ -7,13 +8,22 @@ import pytest
 from nclutils.strings import human_size
 from pytest_mock import MockerFixture
 
-from purger.clean_flow import CleanOptions, plan_clean, risky_prompt, safe_prompt
+from purger.clean_flow import (
+    ChooseRows,
+    CleanOptions,
+    dangerous_prompt,
+    find_candidates,
+    plan_clean,
+    risky_prompt,
+    safe_prompt,
+)
+from purger.cleanup_menu import Candidate, build_menu
 from purger.plugin import (
     RiskLevel,
     RunCommand,
+    SizeBreakdownRow,
     SizeOfPaths,
 )
-from purger.registry import busy_warning
 from purger.reports import ActionReport, PluginReport, Status
 from purger.sizing import measure_action
 from tests.conftest import EMPTY_SETTINGS, make_action, make_plugin, make_process
@@ -57,20 +67,47 @@ def _report(
     )
 
 
+def _plan(
+    reports: list[PluginReport],
+    opts: CleanOptions,
+    *,
+    confirm: FakeConfirm,
+    sudo_ready: Callable[[], bool],
+    on_busy: Callable[[Candidate], None] = lambda _candidate: None,
+    choose: ChooseRows | None = None,
+) -> list[ActionReport]:
+    """Find the actions that can run, then decide which ones do, as `purger clean` does."""
+    return plan_clean(
+        find_candidates(reports, opts=opts, on_busy=on_busy),
+        opts=opts,
+        confirm=confirm,
+        sudo_ready=sudo_ready,
+        choose=choose,
+    )
+
+
+def _pick(*names: str) -> ChooseRows:
+    """Build a person who selects the rows that hold the named actions."""
+    return lambda menu: [
+        row for row in menu.rows if any(report.action.name in names for report in row.reports)
+    ]
+
+
 def _run(
     reports: list[PluginReport],
     confirm: FakeConfirm | None = None,
     *,
     sudo: bool = False,
+    choose: ChooseRows | None = None,
     **opts: bool,
 ) -> tuple[list[ActionReport], FakeConfirm]:
     confirm = confirm or FakeConfirm()
-    approved = plan_clean(
+    approved = _plan(
         reports,
         CleanOptions(**opts),
         confirm=confirm,
         sudo_ready=lambda: sudo,
-        warn=lambda _message: None,
+        choose=choose,
     )
     return approved, confirm
 
@@ -154,12 +191,11 @@ def test_plan_clean_sudo_ready_called_at_most_once(mocker: MockerFixture) -> Non
     sudo_ready = mocker.Mock(return_value=True)
 
     # When planned
-    plan_clean(
+    _plan(
         [rep],
         CleanOptions(yes=True, interactive=False),
         confirm=FakeConfirm(),
         sudo_ready=sudo_ready,
-        warn=lambda _message: None,
     )
 
     # Then called once
@@ -173,12 +209,11 @@ def test_plan_clean_sudo_not_checked_without_need(mocker: MockerFixture) -> None
     sudo_ready = mocker.Mock(return_value=True)
 
     # When planned non-interactively
-    plan_clean(
+    _plan(
         [rep],
         CleanOptions(yes=True, interactive=False),
         confirm=FakeConfirm(),
         sudo_ready=sudo_ready,
-        warn=lambda _message: None,
     )
 
     # Then never called
@@ -356,6 +391,26 @@ def test_safe_prompt_names_tools_once() -> None:
     assert safe_prompt(items) == f"Run safe cleanups for npm, go (about {human_size(15)})?"
 
 
+def test_risky_prompt_cannot_be_rewritten_by_a_name_on_disk() -> None:
+    """Verify an item name with terminal codes shows as text in the question that names it."""
+    # Given
+    report = ActionReport(
+        action=make_action(name="d", risk_level=RiskLevel.DANGEROUS),
+        size_bytes=5,
+        resolved_paths=[],
+        found_arguments=("id",),
+        details=[SizeBreakdownRow(label="mine\x1b[2K\u202eyours", size_bytes=5)],
+    )
+
+    # When
+    prompt = risky_prompt("p", report)
+
+    # Then
+    assert "mine" in prompt
+    assert "\x1b" not in prompt
+    assert "\u202e" not in prompt
+
+
 def test_risky_prompt_text() -> None:
     """Verify risky prompts show the description and warn for DANGEROUS actions."""
     # Given caution and dangerous actions
@@ -401,12 +456,11 @@ def test_plan_clean_interactive_safe_sudo_never_probes_sudo(mocker: MockerFixtur
     sudo_ready = mocker.Mock(return_value=False)
 
     # When approved interactively
-    approved = plan_clean(
+    approved = _plan(
         [rep],
         CleanOptions(interactive=True),
         confirm=FakeConfirm([True]),
         sudo_ready=sudo_ready,
-        warn=lambda _message: None,
     )
 
     # Then it is approved and sudo is never probed
@@ -521,22 +575,22 @@ def test_plan_clean_skips_busy_action(mocker: MockerFixture) -> None:
         b=(RiskLevel.CAUTION, {}),
     )
     confirm = FakeConfirm([True])
-    warnings: list[str] = []
+    busy: list[Candidate] = []
 
     # When
-    approved = plan_clean(
+    approved = _plan(
         [rep],
         CleanOptions(interactive=True),
         confirm=confirm,
         sudo_ready=lambda: False,
-        warn=warnings.append,
+        on_busy=busy.append,
     )
 
     # Then
     assert approved == [rep.actions[1]]
     assert (rep.actions[0].status, rep.actions[0].error) == (Status.SKIPPED, "busy")
     assert confirm.prompts == [risky_prompt("p", rep.actions[1])]
-    assert warnings == [busy_warning("p/a")]
+    assert [entry.report for entry in busy] == [rep.actions[0]]
 
 
 @pytest.mark.parametrize(
@@ -560,17 +614,137 @@ def test_plan_clean_busy_never_hides_a_simpler_reason(
     mocker.patch("psutil.process_iter", return_value=[make_process(cmdline=["app"])])
     action: _Extra = {"size": size, "action": {"skip_while_running": _app_runs}}
     rep = _report(total_size=total_size, a=(risk_level, action))
-    warnings: list[str] = []
+    busy: list[Candidate] = []
 
     # When
-    plan_clean(
+    _plan(
         [rep],
         CleanOptions(yes=True),
         confirm=FakeConfirm(),
         sudo_ready=lambda: False,
-        warn=warnings.append,
+        on_busy=busy.append,
     )
 
     # Then
     assert (rep.actions[0].status, rep.actions[0].error) == (expected, None)
-    assert warnings == []
+    assert busy == []
+
+
+def test_plan_clean_runs_only_the_chosen_rows() -> None:
+    """Verify one selection decides every action without a question."""
+    # Given
+    rep = _report(s=(RiskLevel.SAFE, {}), c=(RiskLevel.CAUTION, {}), d=(RiskLevel.CAUTION, {}))
+
+    # When
+    approved, confirm = _run([rep], choose=_pick("c"), interactive=True)
+
+    # Then
+    assert [r.action.name for r in approved] == ["c"]
+    assert {r.action.name: r.status for r in rep.actions} == {
+        "s": Status.DECLINED,
+        "c": None,
+        "d": Status.DECLINED,
+    }
+    assert confirm.prompts == []
+
+
+@pytest.mark.parametrize("yes", [True, False])
+def test_plan_clean_quitting_the_choice_runs_nothing(yes: bool) -> None:
+    """Verify leaving the choice cancels every action, also those --yes approved."""
+    # Given
+    rep = _report(s=(RiskLevel.SAFE, {}), c=(RiskLevel.CAUTION, {}))
+
+    # When
+    approved, _ = _run([rep], choose=lambda _menu: None, interactive=True, yes=yes)
+
+    # Then
+    assert approved == []
+    assert all(r.status is Status.DECLINED for r in rep.actions)
+
+
+def test_plan_clean_yes_runs_safe_beside_an_empty_choice() -> None:
+    """Verify --yes keeps its approval when a person selects nothing else."""
+    # Given
+    rep = _report(s=(RiskLevel.SAFE, {}), c=(RiskLevel.CAUTION, {}))
+
+    # When
+    approved, _ = _run([rep], choose=_pick(), interactive=True, yes=True)
+
+    # Then
+    assert [r.action.name for r in approved] == ["s"]
+
+
+@pytest.mark.parametrize(
+    ("dry_run", "expected"), [(False, ["s"]), (True, [])], ids=["no-person", "dry-run"]
+)
+def test_plan_clean_never_asks_for_a_choice_without_a_person(
+    dry_run: bool, expected: list[str], mocker: MockerFixture
+) -> None:
+    """Verify a run that must not ask cannot approve a risky action through a choice."""
+    # Given a choice that would approve everything
+    rep = _report(s=(RiskLevel.SAFE, {}), c=(RiskLevel.CAUTION, {}))
+    choose = mocker.Mock(side_effect=lambda menu: menu.rows)
+
+    # When
+    approved, _ = _run([rep], choose=choose, interactive=dry_run, dry_run=dry_run, yes=True)
+
+    # Then
+    choose.assert_not_called()
+    assert [r.action.name for r in approved] == expected
+
+
+@pytest.mark.parametrize(("answer", "expected"), [(True, ["s", "x", "y"]), (False, ["s"])])
+def test_plan_clean_asks_once_about_chosen_dangerous_rows(
+    answer: bool, expected: list[str]
+) -> None:
+    """Verify selected dangerous actions get one last question that decides only them."""
+    # Given
+    rep = _report(s=(RiskLevel.SAFE, {}), x=(RiskLevel.DANGEROUS, {}), y=(RiskLevel.DANGEROUS, {}))
+
+    # When
+    approved, confirm = _run(
+        [rep],
+        FakeConfirm([answer]),
+        choose=_pick("s", "x", "y"),
+        interactive=True,
+        dangerous=True,
+    )
+
+    # Then
+    assert len(confirm.prompts) == 1
+    assert [r.action.name for r in approved] == expected
+
+
+def test_dangerous_prompt_names_what_each_command_covers() -> None:
+    """Verify the last question holds all that a person needs to approve permanent loss."""
+    # Given
+    volumes = _report(
+        "docker", v=(RiskLevel.DANGEROUS, {"action": {"description": "Remove volumes."}, "size": 5})
+    )
+    devices = _report(
+        "simulators",
+        r=(RiskLevel.DANGEROUS, {"action": {"description": "Erase apps."}, "size": 7}),
+    )
+    devices.actions[0].found_arguments = ("id-1", "id-2")
+    devices.actions[0].details = [
+        SizeBreakdownRow(label=label, size_bytes=1) for label in ("iPhone 17", "iPad")
+    ]
+    candidates = find_candidates(
+        [volumes, devices], CleanOptions(dangerous=True), on_busy=lambda _candidate: None
+    )
+
+    # When
+    prompt = dangerous_prompt(build_menu(candidates, safe_is_approved=False).rows)
+
+    # Then
+    for text in (
+        "docker",
+        "Remove volumes",
+        human_size(5),
+        "simulators",
+        "Erase apps",
+        human_size(7),
+        "iPhone 17",
+        "iPad",
+    ):
+        assert text in prompt

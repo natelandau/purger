@@ -11,9 +11,12 @@ from unittest.mock import Mock
 
 import pytest
 from nclutils.sh import CompletedCommand
+from prompt_toolkit.data_structures import Size
+from prompt_toolkit.output import DummyOutput
 from rich.table import Table
 from rich.text import Text
 
+from purger.cleanup_menu import Candidate, CleanupMenu, build_menu
 from purger.plugin import (
     Action,
     DeletePaths,
@@ -24,6 +27,7 @@ from purger.plugin import (
     SizeUnknown,
     reset_run_caches,
 )
+from purger.reports import ActionReport, PluginReport
 from purger.safety import claude_temp_folder
 
 # Settings for a report built by hand, where no setting is read.
@@ -168,6 +172,7 @@ def make_action(**overrides: Any) -> Action:
     """
     fields: dict[str, Any] = {
         "name": "a",
+        "label": "things",
         "risk_level": RiskLevel.SAFE,
         "description": "Remove things.",
         "cleanup": RunCommand("true"),
@@ -184,6 +189,35 @@ def make_plugin(**overrides: Any) -> Plugin:
     fields: dict[str, Any] = {"name": "p", "description": "d", "actions": (make_action(),)}
     fields.update(overrides)
     return Plugin(**fields)
+
+
+type ActionSpec = tuple[RiskLevel, int | None, dict[str, Any]]
+
+
+def measured_plugin(name: str, total: int | None, *actions: ActionSpec) -> PluginReport:
+    """Build a measured plugin whose actions are named a, b, c, and so on."""
+    reports = [
+        ActionReport(
+            action=make_action(**{"name": letter, "risk_level": risk_level, **overrides}),
+            size_bytes=size,
+            resolved_paths=[],
+        )
+        for letter, (risk_level, size, overrides) in zip("abcdefgh", actions, strict=False)
+    ]
+    plugin = make_plugin(name=name, actions=tuple(r.action for r in reports) or (make_action(),))
+    return PluginReport(
+        plugin=plugin, total_size_bytes=total, actions=reports, settings=EMPTY_SETTINGS
+    )
+
+
+def make_menu(*reports: PluginReport, safe_is_approved: bool = False) -> CleanupMenu:
+    """Build the choices for every action of the plugins, as when all of them can run."""
+    candidates = [
+        Candidate(plugin_report=plugin_report, report=report)
+        for plugin_report in reports
+        for report in plugin_report.actions
+    ]
+    return build_menu(candidates, safe_is_approved=safe_is_approved)
 
 
 def make_process(*, cmdline: list[str] | None, parent_pids: Sequence[int] = ()) -> Mock:
@@ -210,3 +244,38 @@ def make_completed(*, returncode: int = 0, stdout: str = "") -> CompletedCommand
     return CompletedCommand(
         argv=("tool",), returncode=returncode, stdout=stdout, stderr="", duration=0.0, cwd=None
     )
+
+
+class RecordingOutput(DummyOutput):
+    """Record what a terminal would show and whether the full screen is open."""
+
+    def __init__(self) -> None:
+        self.size = Size(rows=24, columns=80)
+        self.is_alternate = False
+        self.was_alternate = False
+        self.is_cursor_hidden = False
+        self.written = ""
+
+    def get_size(self) -> Size:
+        """Return the size of the terminal."""
+        return self.size
+
+    def enter_alternate_screen(self) -> None:
+        """Record that the full screen opened."""
+        self.is_alternate = self.was_alternate = True
+
+    def quit_alternate_screen(self) -> None:
+        """Record that the full screen closed."""
+        self.is_alternate = False
+
+    def hide_cursor(self) -> None:
+        """Record that the cursor is hidden."""
+        self.is_cursor_hidden = True
+
+    def show_cursor(self) -> None:
+        """Record that the cursor is back."""
+        self.is_cursor_hidden = False
+
+    def write(self, data: str) -> None:
+        """Record drawn text."""
+        self.written += data
