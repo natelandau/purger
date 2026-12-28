@@ -26,8 +26,10 @@ def test_discover_plugins_finds_builtin_set() -> None:
 
     # Then
     assert names == {
+        "app-caches",
         "apt",
         "brew",
+        "browsers",
         "bun",
         "claude-code",
         "cocoapods",
@@ -165,6 +167,15 @@ _EXPECTED_ACTIONS: list[tuple[str, str, RiskLevel, tuple[str, ...] | None]] = [
         ("/opt/local/bin/port", "-N", "clean", "--all", "installed"),
     ),
     ("claude-code", "temp", RiskLevel.CAUTION, None),
+    ("app-caches", "slack", RiskLevel.SAFE, None),
+    ("app-caches", "discord", RiskLevel.SAFE, None),
+    ("app-caches", "cursor", RiskLevel.SAFE, None),
+    ("app-caches", "vscode", RiskLevel.SAFE, None),
+    ("app-caches", "obsidian", RiskLevel.SAFE, None),
+    ("browsers", "chrome", RiskLevel.SAFE, None),
+    ("browsers", "dia", RiskLevel.SAFE, None),
+    ("browsers", "brave", RiskLevel.SAFE, None),
+    ("browsers", "vivaldi", RiskLevel.SAFE, None),
     ("maestro", "test-output", RiskLevel.CAUTION, None),
     ("maestro", "temp", RiskLevel.CAUTION, None),
     ("macports", "reclaim", RiskLevel.CAUTION, ("/opt/local/bin/port", "-N", "reclaim")),

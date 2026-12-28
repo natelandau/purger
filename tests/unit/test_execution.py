@@ -6,11 +6,13 @@ from pytest_mock import MockerFixture
 
 from purger.execution import execute, mark_unfinished, record_freed
 from purger.plugin import (
+    DeletePaths,
     Plugin,
     PluginSettings,
     RunCommand,
 )
 from purger.reports import ActionReport, PluginReport, Status
+from purger.sizing import measure_plugin
 from tests.conftest import EMPTY_SETTINGS, make_action, make_plugin
 
 
@@ -110,7 +112,9 @@ def test_record_freed_sets_difference_and_clamps(mocker: MockerFixture) -> None:
     mocker.patch(
         "purger.execution.measure_total_size",
         autospec=True,
-        side_effect=lambda plugin, *, include_dangerous, settings: after[plugin.name],
+        side_effect=lambda plugin, *, include_dangerous, settings, unchanged_sizes: after[
+            plugin.name
+        ],
     )
 
     # When
@@ -145,7 +149,7 @@ def test_record_freed_interrupt_clears_sizes_already_measured(mocker: MockerFixt
     first = _plugin_report("first", "a", total_size=100)
     second = _plugin_report("second", "a", total_size=100)
 
-    def measure(plugin: Plugin, *, include_dangerous: bool, settings: PluginSettings) -> int:
+    def measure(plugin: Plugin, **_kwargs: object) -> int:
         if plugin.name == "second":
             raise KeyboardInterrupt
         return 40
@@ -172,7 +176,8 @@ def test_record_freed_remeasures_with_each_plugins_settings(mocker: MockerFixtur
     record_freed([report], dangerous=True, show_progress=False)
 
     # Then
-    measure.assert_called_once_with(report.plugin, include_dangerous=True, settings=report.settings)
+    assert measure.call_args.args == (report.plugin,)
+    assert measure.call_args.kwargs["settings"] is report.settings
 
 
 def test_record_freed_nothing_ran_measures_nothing(mocker: MockerFixture) -> None:
@@ -256,3 +261,28 @@ def test_execute_checks_busy_only_for_approved_work(mocker: MockerFixture) -> No
 
     # Then
     assert checked == ["one", "a"]
+
+
+def test_record_freed_ignores_growth_of_a_skipped_cleanup(tmp_path: Path) -> None:
+    """Verify an open app that fills its cache during the run does not hide the space others freed."""
+    # Given one cleanup that ran, and one skipped while its app kept writing
+    ran, skipped = tmp_path / "ran", tmp_path / "skipped"
+    for file in (ran, skipped):
+        file.write_bytes(b"x" * 100_000)
+    plugin = make_plugin(
+        actions=tuple(
+            make_action(name=file.name, cleanup=DeletePaths(str(file))) for file in (ran, skipped)
+        )
+    )
+    report = measure_plugin(plugin, include_dangerous=False, settings=EMPTY_SETTINGS)
+    freed = report.actions[0].size_bytes
+    report.actions[0].status = Status.DONE
+    report.actions[1].skip_as_busy()
+    ran.unlink()
+    skipped.write_bytes(b"x" * 500_000)
+
+    # When
+    record_freed([report], dangerous=False, show_progress=False)
+
+    # Then
+    assert report.freed_bytes == freed

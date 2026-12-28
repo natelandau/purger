@@ -578,7 +578,9 @@ def test_size_of_paths_keeps_matches_behind_a_symlinked_parent(
 
     # When measured as an action size and as the plugin's total size
     report = measure_action(action, settings=_no_settings())
-    total = measure_total_size(plugin, include_dangerous=False, settings=_no_settings())
+    total = measure_total_size(
+        plugin, include_dangerous=False, settings=_no_settings(), unchanged_sizes={}
+    )
 
     # Then both count the match, and agree
     assert report.resolved_paths == [home / "link" / "file"]
@@ -641,7 +643,7 @@ def test_measure_total_size_skips_actions_covered_by_the_total(mocker: MockerFix
 
     # When
     total_size = measure_total_size(
-        plugin, include_dangerous=True, settings=Config().settings_for(plugin)
+        plugin, include_dangerous=True, settings=Config().settings_for(plugin), unchanged_sizes={}
     )
 
     # Then the covered action is not measured and the total size matches measure_plugin
@@ -670,7 +672,10 @@ def test_measure_total_size_sums_actions_without_a_total(*, include_dangerous: b
 
     # When
     total_size = measure_total_size(
-        plugin, include_dangerous=include_dangerous, settings=Config().settings_for(plugin)
+        plugin,
+        include_dangerous=include_dangerous,
+        settings=Config().settings_for(plugin),
+        unchanged_sizes={},
     )
 
     # Then
@@ -1132,7 +1137,9 @@ def test_measure_total_size_reuses_once_per_run_scan(tmp_path: Path) -> None:
     for child in second.iterdir():
         child.unlink()
     second.rmdir()
-    after = measure_total_size(plugin, include_dangerous=False, settings=settings)
+    after = measure_total_size(
+        plugin, include_dangerous=False, settings=settings, unchanged_sizes={}
+    )
 
     # Then
     assert len(calls) == 1
@@ -1159,7 +1166,9 @@ def test_measure_total_size_adds_only_actions_outside_the_total(mocker: MockerFi
     )
 
     # When
-    total = measure_total_size(plugin, include_dangerous=False, settings=_no_settings())
+    total = measure_total_size(
+        plugin, include_dangerous=False, settings=_no_settings(), unchanged_sizes={}
+    )
 
     # Then
     assert total == 107

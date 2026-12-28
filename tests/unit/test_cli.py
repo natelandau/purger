@@ -75,7 +75,7 @@ def _patch_measure(mocker: MockerFixture, *, side_effect: object) -> MockType:
     mocker.patch(
         "purger.execution.measure_total_size",
         autospec=True,
-        side_effect=lambda plugin, *, include_dangerous, settings: (
+        side_effect=lambda plugin, *, include_dangerous, settings, unchanged_sizes: (
             measure(plugin, include_dangerous=include_dangerous, settings=settings).total_size_bytes
         ),
     )

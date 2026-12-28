@@ -1308,7 +1308,9 @@ def test_measure_total_size_remeasures_without_rescanning(
     for child in second.iterdir():
         child.unlink()
     second.rmdir()
-    after = measure_total_size(PLUGIN, include_dangerous=False, settings=settings)
+    after = measure_total_size(
+        PLUGIN, include_dangerous=False, settings=settings, unchanged_sizes={}
+    )
 
     # Then
     assert after is not None

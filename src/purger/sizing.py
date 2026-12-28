@@ -4,7 +4,7 @@ import logging
 import re
 import shlex
 import stat
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import partial
 from os import PathLike
@@ -610,7 +610,11 @@ def measure_plugin(
 
 
 def measure_total_size(
-    plugin: Plugin, *, include_dangerous: bool, settings: PluginSettings
+    plugin: Plugin,
+    *,
+    include_dangerous: bool,
+    settings: PluginSettings,
+    unchanged_sizes: Mapping[str, int | None],
 ) -> int | None:
     """Measure only a plugin's size, as `measure_plugin` would report it.
 
@@ -623,13 +627,21 @@ def measure_total_size(
         plugin: The plugin to measure.
         include_dangerous: Include DANGEROUS actions when true.
         settings: The plugin's settings from its first measurement.
+        unchanged_sizes: The first sizes of the actions that did not run, by
+            action name. They stand in for a new measurement, so an open app
+            that writes to its cache does not change the result. Unused when
+            the plugin sets `total_size`, which can cover their data.
 
     Returns:
         int | None: The size in bytes, or None when unknown.
     """
+    kept = unchanged_sizes if plugin.total_size is None else {}
     actions = _actions_to_measure(plugin, include_dangerous=include_dangerous, total_only=True)
     outputs: _SizeOutputs = {}
     reports = [
-        measure_action(action, settings=settings, size_outputs=outputs) for action in actions
+        measure_action(action, settings=settings, size_outputs=outputs)
+        for action in actions
+        if action.name not in kept
     ]
-    return _plugin_total(plugin, reports=reports, settings=settings, outputs=outputs)
+    measured = _plugin_total(plugin, reports=reports, settings=settings, outputs=outputs)
+    return sum_known([measured, *kept.values()])

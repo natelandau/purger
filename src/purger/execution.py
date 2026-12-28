@@ -123,6 +123,11 @@ def _set_freed(ran: list[PluginReport], *, dangerous: bool) -> None:
             plugin_report.plugin,
             include_dangerous=dangerous,
             settings=plugin_report.settings,
+            unchanged_sizes={
+                report.action.name: report.size_bytes
+                for report in plugin_report.actions
+                if report.status not in {Status.DONE, Status.FAILED}
+            },
         )
 
     for index, after in map_as_completed(measure, items=ran):

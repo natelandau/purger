@@ -355,7 +355,9 @@ PLUGIN = Plugin(
     # It also finds the program when an interpreter starts it, such as
     # `node /usr/local/bin/npm`. Put the subcommands that do not touch the
     # data of the tool in `ignoring_subcommands`, so that a long-running one
-    # does not block the cleanup.
+    # does not block the cleanup. For a macOS app, use `app_is_running` with
+    # the name of the app in Finder and its `CFBundleIdentifier`. It also finds
+    # the helpers of the app, and an app that the user renamed.
     skip_while_running=program_matching(r"example-tool", ignoring_subcommands={"shell"}),
     # A function that receives the settings and returns False when the plugin
     # is not configured correctly. purger then skips the plugin as not
