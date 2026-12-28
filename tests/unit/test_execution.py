@@ -222,18 +222,37 @@ def test_execute_skips_plugin_whose_tool_started(mocker: MockerFixture) -> None:
     assert result.ran == [idle]
 
 
-def test_execute_checks_busy_only_for_plugins_with_approved_actions(
-    mocker: MockerFixture,
-) -> None:
-    """Verify the busy check runs once per plugin that has work, not per action."""
+def test_execute_skips_action_whose_app_started(mocker: MockerFixture) -> None:
+    """Verify an app that started after measuring skips only its own action."""
     # Given
     one = _plugin_report("one", "a", "b")
-    two = _plugin_report("two", "c")
-    is_busy = mocker.patch("purger.execution.is_busy", return_value=False)
+    mocker.patch("purger.execution.is_busy", side_effect=lambda target: target.name == "a")
     mocker.patch("purger.execution.run_action", autospec=True, side_effect=_mark_done)
 
     # When
-    execute([one, two], list(one.actions), verbose=False, interactive=False)
+    result = execute([one], list(one.actions), verbose=False, interactive=False)
 
     # Then
-    is_busy.assert_called_once_with(one.plugin)
+    assert [(r.status, r.error) for r in one.actions] == [
+        (Status.SKIPPED, "busy"),
+        (Status.DONE, None),
+    ]
+    assert result.ran == [one]
+
+
+def test_execute_checks_busy_only_for_approved_work(mocker: MockerFixture) -> None:
+    """Verify a plugin and an action that will not run are never checked."""
+    # Given
+    one = _plugin_report("one", "a", "b")
+    two = _plugin_report("two", "c")
+    checked: list[str] = []
+    mocker.patch(
+        "purger.execution.is_busy", side_effect=lambda target: bool(checked.append(target.name))
+    )
+    mocker.patch("purger.execution.run_action", autospec=True, side_effect=_mark_done)
+
+    # When
+    execute([one, two], [one.actions[0]], verbose=False, interactive=False)
+
+    # Then
+    assert checked == ["one", "a"]

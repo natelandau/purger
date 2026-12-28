@@ -177,6 +177,8 @@ def _filter_candidates(reports: list[PluginReport], opts: CleanOptions) -> list[
                 action_report.error = action_report.unsafe_reason
             elif _nothing_to_clean(action_report=action_report, plugin_report=plugin_report):
                 action_report.status = Status.NOTHING_TO_CLEAN
+            elif action_report.is_busy:
+                action_report.skip_as_busy()
             else:
                 candidates.append(
                     _Entry(plugin_name=plugin_report.plugin.name, report=action_report)

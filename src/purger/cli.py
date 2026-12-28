@@ -43,6 +43,7 @@ from purger.output import (
 from purger.plugin import Plugin, RiskLevel, reset_run_caches
 from purger.registry import (
     UnknownPluginError,
+    busy_warning,
     check_plugins,
     discover_plugins,
     select_plugins,
@@ -339,6 +340,13 @@ def _warn_unsafe(reports: list[PluginReport]) -> None:
             pp.warning(f"Skipped {label}: {report.unsafe_reason}")
 
 
+def _warn_busy(reports: list[PluginReport]) -> None:
+    """Name each action that will not run because its app is open, before any prompt."""
+    for label, report in _labeled(reports):
+        if report.is_busy and report.unsafe_reason is None and report.size_bytes != 0:
+            pp.warning(busy_warning(label))
+
+
 def _warn_not_run(reports: list[PluginReport]) -> None:
     """Explain which actions a non-interactive run left alone, and why."""
     safe: list[str] = []
@@ -522,6 +530,7 @@ def clean(
     _report_skipped(scan.skipped, names=plugins, list_unnamed=verbosity > 0 and not json_output)
 
     _warn_unsafe(scan.reports)
+    _warn_busy(scan.reports)
 
     interactive = sys.stdin.isatty() and not json_output
     opts = CleanOptions(dangerous=dangerous, dry_run=dry_run, yes=yes, interactive=interactive)

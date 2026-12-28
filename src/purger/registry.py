@@ -16,7 +16,7 @@ from nclutils.sh import which
 
 from purger import plugins as _builtin_plugins
 from purger.concurrency import map_as_completed
-from purger.plugin import Plugin, PluginSettings
+from purger.plugin import Action, Plugin, PluginSettings
 from purger.reports import SkippedPlugin, SkipReason
 
 logger = logging.getLogger(__name__)
@@ -120,24 +120,29 @@ class ProcessTable:
             return self._rows
 
 
-def is_busy(plugin: Plugin, *, processes: ProcessTable | None = None) -> bool:
-    """Report whether the plugin's tool is running, so a cleanup now could remove files it uses.
+def busy_warning(label: str) -> str:
+    """Tell the user that a plugin or action is skipped because its tool is running."""
+    return f"Skipped {label}: its tool is running now"
+
+
+def is_busy(target: Plugin | Action, *, processes: ProcessTable | None = None) -> bool:
+    """Report whether a plugin's or action's tool is running, so a cleanup could remove files it uses.
 
     Args:
-        plugin: Plugin to check.
-        processes: A table shared across plugins. Defaults to a fresh one.
+        target: Plugin or action to check.
+        processes: A table shared across checks. Defaults to a fresh one.
 
     Returns:
         bool: True when a matching process runs outside purger, or when the
             check fails, so no cleanup runs blind.
     """
-    if plugin.skip_while_running is None:
+    if target.skip_while_running is None:
         return False
     try:
-        return (processes or ProcessTable()).running(plugin.skip_while_running)
+        return (processes or ProcessTable()).running(target.skip_while_running)
     except Exception as exc:  # noqa: BLE001
         # Plugin-supplied code and the process scan must not abort the whole run.
-        logger.debug("busy check for %s failed: %s", plugin.name, exc)
+        logger.debug("busy check for %s failed: %s", target.name, exc)
         return True
 
 

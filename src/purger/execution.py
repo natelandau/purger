@@ -8,7 +8,8 @@ from pathlib import Path
 from nclutils import pp
 
 from purger.concurrency import map_as_completed
-from purger.registry import is_busy
+from purger.plugin import Action, Plugin
+from purger.registry import busy_warning, is_busy
 from purger.reports import ActionReport, PluginReport, Status
 from purger.runner import run_action
 from purger.safety import invoking_home
@@ -42,6 +43,20 @@ def mark_unfinished(reports: Iterable[ActionReport]) -> None:
             report.error = "interrupted"
 
 
+def _skip_if_busy(target: Plugin | Action, *, label: str, reports: list[ActionReport]) -> bool:
+    """Skip the given actions when the target's tool is running, and report whether it was.
+
+    Checked right before the work, since the tool may have started while purger
+    waited at a confirmation prompt.
+    """
+    if not is_busy(target):
+        return False
+    pp.warning(busy_warning(label))
+    for report in reports:
+        report.skip_as_busy()
+    return True
+
+
 def execute(
     reports: list[PluginReport],
     approved: list[ActionReport],
@@ -51,8 +66,8 @@ def execute(
 ) -> Execution:
     """Run approved actions in plugin order, announcing each one before it runs.
 
-    A plugin whose tool is running when its turn comes is skipped, with its
-    actions marked skipped. Ctrl-C stops the run: the action that was running is marked failed, since it
+    A plugin or action whose tool is running when its turn comes is skipped, with
+    the actions it covers marked skipped. Ctrl-C stops the run: the action that was running is marked failed, since it
     may have changed things before it stopped, and the rest are marked skipped.
 
     Args:
@@ -78,15 +93,13 @@ def execute(
             todo = [report for report in plugin_report.actions if id(report) in pending]
             if not todo:
                 continue
-            # The tool may have started while purger waited at a confirmation prompt.
-            if is_busy(plugin_report.plugin):
-                pp.warning(f"Skipped {plugin_report.plugin.name}: its tool is running now")
-                for report in todo:
-                    report.status = Status.SKIPPED
-                    report.error = "busy"
+            plugin = plugin_report.plugin
+            if _skip_if_busy(plugin, label=plugin.name, reports=todo):
                 continue
             for report in todo:
-                label = f"{plugin_report.plugin.name}/{report.action.name}"
+                label = f"{plugin.name}/{report.action.name}"
+                if _skip_if_busy(report.action, label=label, reports=[report]):
+                    continue
                 if report.action.runs_with_sudo:
                     pp.warning(f"Running {label} with sudo")
                 else:

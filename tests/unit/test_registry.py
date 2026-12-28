@@ -32,7 +32,7 @@ from purger.registry import (
     skip_reason,
 )
 from purger.reports import SkippedPlugin, SkipReason
-from tests.conftest import make_plugin
+from tests.conftest import make_action, make_plugin
 
 _OWN_PID = 4242
 
@@ -435,7 +435,7 @@ def test_process_table_scans_once_for_many_plugins(mocker: MockerFixture) -> Non
 def test_is_busy(
     skip_while_running: Callable[[list[str]], bool] | None, expected: bool, mocker: MockerFixture
 ) -> None:
-    """Verify is_busy reports a running tool, and plugins without a check are never busy."""
+    """Verify a plugin or action is busy while its tool runs, and never without a check."""
     # Given
     mocker.patch(
         "purger.registry.psutil.process_iter",
@@ -444,6 +444,7 @@ def test_is_busy(
 
     # When / Then
     assert is_busy(make_plugin(skip_while_running=skip_while_running)) is expected
+    assert is_busy(make_action(skip_while_running=skip_while_running)) is expected
 
 
 def test_is_busy_scan_fails(mocker: MockerFixture) -> None:
@@ -453,6 +454,7 @@ def test_is_busy_scan_fails(mocker: MockerFixture) -> None:
 
     # When / Then
     assert is_busy(make_plugin(skip_while_running=_is_tool)) is True
+    assert is_busy(make_action(skip_while_running=_is_tool)) is True
 
 
 def test_skip_reason_skip_while_running_scan_fails(mocker: MockerFixture) -> None:

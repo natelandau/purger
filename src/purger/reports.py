@@ -36,6 +36,7 @@ class ActionReport:
     `unsafe_reason` says why the action must not run, such as a tool that names
     the home folder as its cache, or is None when nothing blocks it.
     `found_arguments` holds what the command's `arguments_from` returned.
+    `is_busy` tells that the action's app was running when purger measured.
     """
 
     action: Action
@@ -46,6 +47,12 @@ class ActionReport:
     details: list[SizeBreakdownRow] = field(default_factory=list)
     unsafe_reason: str | None = None
     found_arguments: tuple[str, ...] = ()
+    is_busy: bool = False
+
+    def skip_as_busy(self) -> None:
+        """Record that the action does not run because its tool could be using the files."""
+        self.status = Status.SKIPPED
+        self.error = "busy"
 
     @property
     def command_argv(self) -> tuple[str, ...] | None:

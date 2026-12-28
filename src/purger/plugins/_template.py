@@ -641,6 +641,13 @@ PLUGIN = Plugin(
             cleanup=DeletePaths(found_by=crash_reports),
             adds_to_plugin_total_size=True,
             size_breakdown=one_row_per_search_folder,
+            # A function that receives the command line of each running process,
+            # the same as `skip_while_running` of the plugin. While such a
+            # process runs, purger skips only this action, and the other
+            # actions of the plugin still run. Use it when one action removes
+            # files that an open app uses, and the other actions do not. If
+            # you leave this out, only the check of the plugin applies.
+            skip_while_running=program_matching(r"example-tool-server"),
         ),
     ),
 )

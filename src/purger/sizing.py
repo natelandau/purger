@@ -30,6 +30,7 @@ from purger.plugin import (
     _PathSelection,
     first_report_of,
 )
+from purger.registry import ProcessTable, is_busy
 from purger.reports import ActionReport, PluginReport, sum_known
 from purger.safety import contains_home, deletable_temp_roots, has_symlinked_parent, invoking_home
 
@@ -574,7 +575,7 @@ def _plugin_total(
 def measure_plugin(
     plugin: Plugin, *, include_dangerous: bool, settings: PluginSettings, with_details: bool = False
 ) -> PluginReport:
-    """Measure a plugin and its actions, and check that each action is safe to offer.
+    """Measure a plugin and its actions, and check that each action can be offered now.
 
     The plugin's size is its `total_size` when it declares one, plus the known
     sizes of measured actions marked `adds_to_plugin_total_size`. Without a
@@ -597,10 +598,12 @@ def measure_plugin(
             plugin, include_dangerous=include_dangerous, total_only=False
         )
     ]
+    processes = ProcessTable()
     for report in reports:
         report.unsafe_reason = report.unsafe_reason or _unsafe_reason(
             report.action, outputs=outputs
         )
+        report.is_busy = is_busy(report.action, processes=processes)
     return PluginReport(
         plugin=plugin,
         total_size_bytes=_plugin_total(plugin, reports=reports, settings=settings, outputs=outputs),

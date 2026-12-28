@@ -496,3 +496,40 @@ def test_risky_prompt_names_what_a_found_command_covers(tmp_path: Path) -> None:
 
     # Then
     assert "iPad, iPhone" in prompt
+
+
+def test_plan_clean_skips_busy_action() -> None:
+    """Verify an action whose app runs is skipped without a prompt, and its sibling is offered."""
+    # Given
+    rep = _report(a=(RiskLevel.CAUTION, {}), b=(RiskLevel.CAUTION, {}))
+    rep.actions[0].is_busy = True
+
+    # When
+    approved, confirm = _run([rep], FakeConfirm([True]), interactive=True)
+
+    # Then
+    assert approved == [rep.actions[1]]
+    assert (rep.actions[0].status, rep.actions[0].error) == (Status.SKIPPED, "busy")
+    assert confirm.prompts == [risky_prompt("p", rep.actions[1])]
+
+
+@pytest.mark.parametrize(
+    ("risk_level", "size", "expected"),
+    [
+        (RiskLevel.DANGEROUS, 10, Status.DECLINED),
+        (RiskLevel.SAFE, 0, Status.NOTHING_TO_CLEAN),
+    ],
+)
+def test_plan_clean_busy_never_hides_a_simpler_reason(
+    risk_level: RiskLevel, size: int, expected: Status
+) -> None:
+    """Verify an action that would not run anyway keeps that outcome while its app runs."""
+    # Given
+    rep = _report(a=(risk_level, {"size": size}))
+    rep.actions[0].is_busy = True
+
+    # When
+    _run([rep], yes=True)
+
+    # Then
+    assert (rep.actions[0].status, rep.actions[0].error) == (expected, None)
