@@ -12,8 +12,10 @@ Without `--dangerous` and your explicit confirmation, purger never deletes your 
 
 purger runs on macOS and Linux. Each supported tool is a plugin, and each plugin has one or more cleanup actions.
 
+- `app-caches` (macOS): the caches of Slack, Discord, Cursor, VS Code, and Obsidian. Settings and sign-ins stay. purger skips each app that is open.
 - `apt` (Linux): downloaded package files. Both actions run with sudo.
 - `brew` (macOS, Linux): old formula versions, the download cache, and dependencies that nothing needs anymore.
+- `browsers` (macOS): the page caches of Chrome, Dia, Brave, and Vivaldi. Sign-ins, history, and profiles stay. purger skips each browser that is open.
 - `bun` (macOS, Linux): packages unused for 30 days, or the entire cache with `--dangerous`.
 - `claude-code` (macOS, Linux): temp folders of Claude Code sessions with no activity in the last 2 days. Folders of open sessions stay. See [Clean Claude Code temp folders](#clean-claude-code-temp-folders).
 - `cocoapods` (macOS): the pod download cache.
