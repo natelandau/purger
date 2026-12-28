@@ -12,14 +12,16 @@ Find rebuildable caches and free disk space.
 purger measures the caches that developer tools leave behind (package manager
 downloads, container images, build products) and removes them after you confirm.
 It prefers each tool's own cleanup command. It deletes a cache directory by hand
-only when the tool has no command, and only inside your home directory. Without
+only when the tool has no command, and only inside your home directory, the temp
+folder of Claude Code, or the temp and cache folders macOS keeps for you. Without
 `--dangerous` and your explicit confirmation, it never deletes your files, your
-projects, data that cannot be rebuilt, or anything outside the declared cache paths.
+projects, or anything outside the declared cache paths.
 
 **Risk tiers.** Every cleanup action has one tier:
 
 - `safe`: rebuilt cheaply and automatically. All safe actions run after one confirmation.
-- `caution`: rebuildable, but slow or a large download. Each one asks for its own confirmation.
+- `caution`: slow to rebuild, a large download, or leftovers such as old logs that you
+  cannot recover. Each one asks for its own confirmation.
 - `dangerous`: can destroy data that cannot be recreated, or wipes a cache completely.
   Hidden unless you pass `--dangerous`, and each one asks for its own confirmation.
 

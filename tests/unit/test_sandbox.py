@@ -7,11 +7,12 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
+import psutil
 import pytest
 from nclutils.sh import run_command
 
 from purger.registry import ProcessTable
-from purger.safety import invoking_home
+from purger.safety import claude_temp_folder, deletable_temp_roots, invoking_home
 
 
 def test_home_is_sandboxed(sandbox_home: Path, tmp_path: Path) -> None:
@@ -37,6 +38,22 @@ def test_no_real_process_is_visible() -> None:
     """Verify a busy check never sees the programs that run on this machine."""
     # Given / When / Then
     assert not ProcessTable().running(lambda _cmdline: True)
+    assert not psutil.pid_exists(os.getpid())
+
+
+def test_temp_roots_are_sandboxed(tmp_path: Path, tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Verify the temp folders that purger can clean are never the real ones."""
+    # Given
+    claude_temp_folder().mkdir()
+
+    # When
+    roots = deletable_temp_roots()
+
+    # Then a test's own folder counts as outside them, as the real temp folder would not
+    base = tmp_path_factory.getbasetemp().resolve()
+    assert len(roots) == 3
+    assert all(root.is_relative_to(base) for root in roots)
+    assert not any(tmp_path.resolve().is_relative_to(root) for root in roots)
 
 
 @pytest.mark.parametrize(

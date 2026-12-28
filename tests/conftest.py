@@ -23,6 +23,7 @@ from purger.plugin import (
     SizeUnknown,
     reset_run_caches,
 )
+from purger.safety import claude_temp_folder
 
 # Settings for a report built by hand, where no setting is read.
 EMPTY_SETTINGS = PluginSettings(plugin="p", values={})
@@ -46,6 +47,14 @@ def _folder_of(descriptor: int) -> Path:
             os.fsdecode(fcntl.fcntl(descriptor, fcntl.F_GETPATH, bytes(1024)).rstrip(b"\0"))
         )
     return Path(f"/proc/self/fd/{descriptor}").readlink()
+
+
+@pytest.fixture
+def claude_temp(_sandbox_machine: None) -> Path:
+    """Create the sandboxed temp folder of Claude Code, which purger may clean."""
+    folder = claude_temp_folder()
+    folder.mkdir()
+    return folder
 
 
 class _SandboxGuard:
@@ -120,11 +129,18 @@ def _sandbox_machine(
     A test can patch the home and the processes again for its own case. Nothing
     may turn the guard off: a cleanup that escapes a test would remove real files.
     """
+    machine = tmp_path_factory.mktemp("machine").resolve()
+    user_folders = {name: machine / name for name in ("user-temp", "user-cache")}
+    for folder in user_folders.values():
+        folder.mkdir()
     # Its own context, since a test that undoes the shared `monkeypatch` must stay sandboxed.
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("HOME", str(sandbox_home))
         patch.setattr("purger.safety.find_user_home_dir", lambda: sandbox_home)
+        patch.setattr("purger.safety._SYSTEM_TEMP_FOLDER", machine)
+        patch.setattr("purger.safety._macos_user_folder", lambda name: user_folders[name])
         patch.setattr("psutil.process_iter", lambda _attrs=None: iter(()))
+        patch.setattr("psutil.pid_exists", lambda _pid: False)
         patch.setattr(_sandbox_guard, "sandbox", tmp_path_factory.getbasetemp().resolve())
         yield
 

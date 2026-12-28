@@ -11,18 +11,16 @@ from purger.plugin import (
     SizeUnknown,
     folder_from_environment,
 )
-from purger.safety import invoking_home
+from purger.safety import expand_home
 from purger.sizing import disk_usage
 
 
 def _cache_dir() -> Path:
     """Return the directory pre-commit stores hook repos in, following its own lookup order."""
     xdg_cache = folder_from_environment("XDG_CACHE_HOME", default="~/.cache")
-    folder = Path(folder_from_environment("PRE_COMMIT_HOME", default=f"{xdg_cache}/pre-commit"))
-    if folder.parts[0] == "~":
-        return invoking_home().joinpath(*folder.parts[1:])
-    # Resolves `~user` forms, which `invoking_home` does not cover.
-    return folder.expanduser()
+    return expand_home(
+        folder_from_environment("PRE_COMMIT_HOME", default=f"{xdg_cache}/pre-commit")
+    )
 
 
 def pre_commit_cache_size() -> int:

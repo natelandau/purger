@@ -30,7 +30,7 @@ def test_pre_commit_cache_dir_lookup_order(
     monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
     for key, value in env.items():
         monkeypatch.setenv(key, value)
-    mocker.patch("purger.plugins.pre_commit.invoking_home", return_value=Path("/home/me"))
+    mocker.patch("purger.safety.invoking_home", return_value=Path("/home/me"))
 
     # When / Then
     assert pre_commit._cache_dir() == expected

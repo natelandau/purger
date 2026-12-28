@@ -13,7 +13,7 @@ from purger.plugin import (
     RiskLevel,
     folder_from_environment,
 )
-from purger.safety import invoking_home
+from purger.safety import expand_home
 
 _BUILD = re.compile(r"^(?P<browser>.+)-(?P<revision>\d+)$")
 
@@ -64,14 +64,8 @@ def list_old_browser_builds() -> list[Path]:
     Returns:
         list[Path]: Each build older than the newest of its browser.
     """
-    registry = Path(_registry_dir(sys.platform))
     try:
-        if registry.parts[0] == "~":
-            registry = invoking_home().joinpath(*registry.parts[1:])
-        else:
-            # Resolves `~user` forms, which `invoking_home` does not cover.
-            registry = registry.expanduser()
-        entries = list(registry.iterdir())
+        entries = list(expand_home(_registry_dir(sys.platform)).iterdir())
     except (OSError, RuntimeError):
         # No cache folder, or no home folder to find it in, means no builds.
         return []

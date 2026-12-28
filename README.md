@@ -1,8 +1,12 @@
 # purger
 
-purger finds the caches that developer tools leave on your disk, shows how much space each cache uses, and removes the caches that you approve. It uses the cleanup command of each tool when the tool has one. It deletes a cache directory by hand only when no command exists, and only inside your home directory.
+purger finds the caches that developer tools leave on your disk, shows how much space each cache uses, and removes the caches that you approve. It uses the cleanup command of each tool when the tool has one. It deletes a cache directory by hand only when no command exists, and only in these places:
 
-Without `--dangerous` and your explicit confirmation, purger never deletes your files, your projects, or data that cannot be rebuilt.
+- your home directory
+- the temp folder that Claude Code keeps for your user (`/tmp/claude-` and your user ID)
+- the temp and cache folders that macOS keeps for your user (`getconf DARWIN_USER_TEMP_DIR` and `getconf DARWIN_USER_CACHE_DIR`)
+
+Without `--dangerous` and your explicit confirmation, purger never deletes your files or your projects. Some `caution` actions remove leftovers that you cannot recover, such as old logs and temp files. The prompt for each one says so.
 
 ## What purger cleans
 
@@ -11,6 +15,7 @@ purger runs on macOS and Linux. Each supported tool is a plugin, and each plugin
 - `apt` (Linux): downloaded package files. Both actions run with sudo.
 - `brew` (macOS, Linux): old formula versions, the download cache, and dependencies that nothing needs anymore.
 - `bun` (macOS, Linux): packages unused for 30 days, or the entire cache with `--dangerous`.
+- `claude-code` (macOS, Linux): temp folders of Claude Code sessions with no activity in the last 2 days. Folders of open sessions stay. See [Clean Claude Code temp folders](#clean-claude-code-temp-folders).
 - `cocoapods` (macOS): the pod download cache.
 - `conda` (macOS, Linux): downloaded package tarballs, packages that no environment uses, the index cache, and logs.
 - `corepack` (macOS, Linux): downloaded yarn, pnpm, and npm versions.
@@ -161,6 +166,23 @@ include = ["scratch"]
 
 purger always leaves alone folders that hold git-tracked files. It also leaves alone a project with recent file changes, for every action, including the `safe` caches. It removes `build`, `dist`, and `target` only when git tracks the project file next to them, such as `package.json` or `Cargo.toml`. The `caches` action is `safe`. The `dependencies`, `builds`, and `custom` actions are `caution`.
 
+### Clean Claude Code temp folders
+
+Claude Code gives each session a temp folder for scratch files and task output, and leaves the folder behind when the session ends. The `claude-code` plugin offers to remove the folders of past sessions. You cannot recover them. Your transcripts and settings stay.
+
+purger keeps the folder of every open session, and each folder that the transcript of an open session names. It leaves empty folders alone. If it cannot tell which sessions are open, it offers nothing and prints a warning.
+
+```toml
+[plugins.claude-code]
+# Leave a folder alone when a file in it changed within this many days. The minimum is 1.
+# Env var: PURGER_CLAUDE_CODE__IDLE_DAYS
+idle_days = 2
+```
+
+The plugin covers only the default temp location, `/tmp/claude-` and your user ID. It does not follow `CLAUDE_CODE_TMPDIR`.
+
+> **CAUTION:** Close the Claude Code sessions that use a different `CLAUDE_CONFIG_DIR` before you approve this cleanup. purger finds open sessions only in the folder that `CLAUDE_CONFIG_DIR` names for purger, or in `~/.claude` when the variable is not set. It can remove the temp folder of an idle session that uses a different folder.
+
 ### Reset simulators
 
 With `--dangerous`, the `simulators` plugin offers to erase the apps, data, and settings in your simulator devices. The devices stay in Xcode. purger leaves out a device that is running and a device that holds less than 100 MB. The prompt names each device before you approve the reset.
@@ -183,7 +205,7 @@ Each cleanup action has one tier. The tier controls how purger asks for confirma
 | Tier        | Meaning                                                                               | Confirmation                                    |
 | ----------- | ------------------------------------------------------------------------------------- | ----------------------------------------------- |
 | `safe`      | The tool rebuilds the cache cheaply and automatically.                                | One prompt for all `safe` actions.              |
-| `caution`   | The cache can be rebuilt, but the rebuild is slow or a large download.                | One prompt for each action.                     |
+| `caution`   | The rebuild is slow or a large download, or old logs and temp files are lost.         | One prompt for each action.                     |
 | `dangerous` | The action can destroy data that cannot be recreated, or it removes a complete cache. | Shown only with `--dangerous`. One prompt each. |
 
 For tools that can report their cache folder, such as npm, uv, and Homebrew, purger asks for that folder before it offers a cache cleanup. purger skips the cleanup and shows the reason if the tool does not report one absolute path, or if the folder is or contains your home folder.
