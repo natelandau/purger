@@ -113,7 +113,7 @@ from purger.plugin import (
     user_cache_folders,
 )
 from purger.runner import command_succeeds
-from purger.safety import invoking_home
+from purger.safety import expand_home
 
 SECONDS_PER_DAY = 24 * 60 * 60
 
@@ -143,25 +143,6 @@ EXAMPLE_TOOL_CACHE_FOLDERS = user_cache_folders("example-tool", macos_folder_nam
 # This command prints the folder that holds all the data of example-tool.
 # Keep a command in a constant when two or more size objects use it.
 EXAMPLE_TOOL_HOME_COMMAND = ("example-tool", "home")
-
-
-def expand_home(entry: str) -> Path:
-    """Expand a leading `~` to the home folder of the person who runs purger.
-
-    Use `invoking_home` in place of `Path.expanduser`, because purger can run
-    with sudo, and `Path.expanduser` then gives the home folder of root.
-
-    Args:
-        entry: A folder path, which can start with `~`.
-
-    Returns:
-        Path: The folder, with `~` expanded.
-    """
-    if entry == "~":
-        return invoking_home()
-    if entry.startswith("~/"):
-        return invoking_home() / entry.removeprefix("~/")
-    return Path(entry)
 
 
 def reject_relative_paths(value: SettingValue) -> None:
@@ -472,8 +453,10 @@ PLUGIN = Plugin(
             #   at most a slower next run. purger asks one question for all
             #   SAFE actions, and the `--yes` flag answers it.
             # CAUTION: The data is slow to get back, or the person must do
-            #   something, such as install packages again. purger asks about
-            #   each CAUTION action separately.
+            #   something, such as install packages again. Also use it for
+            #   leftovers of past runs that cannot be recovered, such as
+            #   logs, and say so in the description. purger asks about each
+            #   CAUTION action separately.
             # DANGEROUS: The data can be lost permanently. purger offers a
             #   DANGEROUS action only when the person adds the `--dangerous`
             #   flag, and then asks about each one separately.
@@ -607,9 +590,11 @@ PLUGIN = Plugin(
             # Its size is the disk space of those paths. Give it glob
             # patterns when the paths are at fixed places, with a `~` at the
             # start for the home folder. purger deletes only paths in the
-            # home folder of the person who runs purger. It refuses a direct
-            # child of the home folder, such as `~/.example-tool` itself, so
-            # match the items inside such a folder. It deletes a symbolic link
+            # home folder of the person who runs purger, and in the temp
+            # folders that `deletable_temp_roots` in `safety.py` lists. It
+            # refuses a direct child of the home folder, such as
+            # `~/.example-tool` itself, so match the items inside such a
+            # folder. It deletes a symbolic link
             # and not the data that the link points to. When purger measures,
             # it drops each path that it reaches through a folder that is a
             # symbolic link. A pattern that matches nothing leaves the action

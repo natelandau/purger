@@ -31,7 +31,7 @@ from purger.plugin import (
     first_report_of,
 )
 from purger.reports import ActionReport, PluginReport, sum_known
-from purger.safety import contains_home, has_symlinked_parent, invoking_home
+from purger.safety import contains_home, deletable_temp_roots, has_symlinked_parent, invoking_home
 
 logger = logging.getLogger(__name__)
 
@@ -301,17 +301,20 @@ def _command_output(label: str, command: tuple[str, ...], *, outputs: _SizeOutpu
 
 
 def _deletable_matches(paths: Iterable[Path]) -> list[Path]:
-    """Drop matches that deletion refuses because a parent below home is a symlink."""
+    """Drop matches that deletion refuses because a parent folder is a symlink."""
     try:
         home = invoking_home()
     except RuntimeError as exc:
-        # Without a home no match lies below it, so none can pass through a symlink there.
+        # Deletion refuses every path without a home, so there is nothing to leave out here.
         logger.debug("cannot check matches for symlinked parents: %s", exc)
         return list(paths)
     home_resolved = home.resolve()
+    temp_roots = deletable_temp_roots()
     kept: list[Path] = []
     for path in paths:
-        if has_symlinked_parent(path, home=home, home_resolved=home_resolved):
+        if has_symlinked_parent(
+            path, home=home, home_resolved=home_resolved, temp_roots=temp_roots
+        ):
             logger.debug("ignoring %s: it is reached through a symlinked directory", path)
         else:
             kept.append(path)
