@@ -36,7 +36,9 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="decompose",
+            label="deleted files in the graveyard",
             risk_level=RiskLevel.CAUTION,
+            is_recoverable=False,
             description=(
                 "Remove everything in the rip2 graveyard. "
                 "Buried files can no longer be restored with `rip -u`."

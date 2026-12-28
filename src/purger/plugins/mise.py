@@ -57,6 +57,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="cache-prune",
+            label="old cache files",
             risk_level=RiskLevel.SAFE,
             description="Remove cache files not accessed in the last 30 days.",
             cleanup=RunCommand(
@@ -66,6 +67,7 @@ PLUGIN = Plugin(
         ),
         Action(
             name="prune",
+            label="unused tool versions",
             risk_level=RiskLevel.CAUTION,
             description=(
                 "Uninstall tool versions that no tracked config uses. "
@@ -77,6 +79,7 @@ PLUGIN = Plugin(
         ),
         Action(
             name="cache-clear",
+            label="entire cache",
             risk_level=RiskLevel.DANGEROUS,
             description="Wipe the entire mise cache. Tool metadata and downloads are fetched again.",
             cleanup=RunCommand(

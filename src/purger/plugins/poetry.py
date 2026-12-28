@@ -78,12 +78,14 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="cache",
+            label="downloaded packages",
             risk_level=RiskLevel.CAUTION,
             description="Wipe the Poetry package cache. Packages download again on next install.",
             cleanup=DeletePaths(*POETRY_CACHE_GLOBS),
         ),
         Action(
             name="virtualenvs",
+            label="project virtualenvs",
             risk_level=RiskLevel.CAUTION,
             description="Remove the virtualenvs Poetry created. Each project needs `poetry install` again.",
             cleanup=DeletePaths(*POETRY_VIRTUALENV_GLOBS),

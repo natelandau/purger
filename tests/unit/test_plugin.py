@@ -9,6 +9,7 @@ from typing import Any, cast
 import pytest
 
 from purger.plugin import (
+    MAX_LABEL_LENGTH,
     Action,
     DeletePaths,
     OperatingSystem,
@@ -481,6 +482,7 @@ def _new_action(**overrides: Any) -> Action:
     """Build a new-style action that runs a command, overriding only what a test needs."""
     fields: dict[str, Any] = {
         "name": "a",
+        "label": "things",
         "risk_level": RiskLevel.SAFE,
         "description": "Remove things.",
         "cleanup": RunCommand("true"),
@@ -719,3 +721,18 @@ def test_user_cache_folders_follows_xdg_and_the_macos_name(
 
     # Then
     assert folders == ("~/Library/Caches/Yarn", "~/.cache/yarn", "/data/odd[[]cache]/yarn")
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"label": " "}, "label="),
+        ({"label": "x" * (MAX_LABEL_LENGTH + 1)}, str(MAX_LABEL_LENGTH)),
+        ({"risk_level": RiskLevel.SAFE, "is_recoverable": False}, "is_recoverable"),
+    ],
+)
+def test_action_rejects_a_bad_label_or_recovery(overrides: dict[str, Any], message: str) -> None:
+    """Verify a label the list cannot show, or a safe action that loses data, is an error."""
+    # Given / When / Then
+    with pytest.raises(ValueError, match=message):
+        make_action(**overrides)

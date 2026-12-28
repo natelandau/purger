@@ -44,6 +44,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="cache",
+            label="downloads and built wheels",
             risk_level=RiskLevel.CAUTION,
             description="Wipe the pip cache. Packages download and build again on next install.",
             cleanup=DeletePaths(*PIP_CACHE_GLOBS),

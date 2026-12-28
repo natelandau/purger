@@ -21,6 +21,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="autoclean",
+            label="outdated package files",
             risk_level=RiskLevel.SAFE,
             description="Remove downloaded packages that can no longer be downloaded again.",
             cleanup=RunCommand("apt-get", "autoclean", with_sudo=True),
@@ -28,6 +29,7 @@ PLUGIN = Plugin(
         ),
         Action(
             name="clean",
+            label="downloaded package files",
             risk_level=RiskLevel.SAFE,
             description="Remove all downloaded package files. Reinstalls download them again.",
             cleanup=RunCommand("apt-get", "clean", with_sudo=True),

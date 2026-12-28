@@ -20,6 +20,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="cache",
+            label="file thumbnails",
             risk_level=RiskLevel.SAFE,
             description="Remove cached file thumbnails. File managers draw them again when needed.",
             cleanup=DeletePaths(*THUMBNAIL_GLOBS),

@@ -302,3 +302,30 @@ def test_plugin_that_can_ask_for_its_folder_checks_it_before_cleaning(plugin: Pl
 
     # Then
     assert unchecked == []
+
+
+def test_actions_that_lose_data_are_pinned() -> None:
+    """Verify the reviewed set of cleanups whose data cannot be recovered."""
+    # Given / When
+    lost = {
+        f"{plugin.name}/{action.name}"
+        for plugin in _PLUGINS
+        for action in plugin.actions
+        if not action.is_recoverable
+    }
+
+    # Then
+    assert lost == {
+        "claude-code/temp",
+        "docker/system",
+        "docker/volumes",
+        "maestro/temp",
+        "maestro/test-output",
+        "podman/system",
+        "podman/volumes",
+        "projects/custom",
+        "rip2/decompose",
+        "simulators/reset",
+        "trash/empty",
+        "xcode/archives",
+    }

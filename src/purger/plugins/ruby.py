@@ -156,6 +156,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="old-versions",
+            label="old gem versions",
             risk_level=RiskLevel.CAUTION,
             description=(
                 "Remove every gem version older than the newest that no installed gem "

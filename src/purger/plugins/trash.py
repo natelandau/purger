@@ -62,7 +62,9 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="empty",
+            label="everything in the Trash",
             risk_level=RiskLevel.CAUTION,
+            is_recoverable=False,
             description=(
                 "Remove everything in the Trash in your home folder. "
                 "Removed items cannot be recovered."

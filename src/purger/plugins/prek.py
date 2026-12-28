@@ -20,6 +20,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="gc",
+            label="unused hook environments",
             risk_level=RiskLevel.SAFE,
             description="Remove hook environments and repos no longer referenced by any config.",
             cleanup=RunCommand(
@@ -29,6 +30,7 @@ PLUGIN = Plugin(
         ),
         Action(
             name="clean",
+            label="entire cache",
             risk_level=RiskLevel.DANGEROUS,
             description="Wipe the entire prek cache. Hook environments are reinstalled on next run.",
             cleanup=RunCommand(

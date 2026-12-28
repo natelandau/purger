@@ -74,6 +74,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="prune",
+            label="unused packages",
             risk_level=RiskLevel.SAFE,
             description="Remove packages that no project on this machine references.",
             cleanup=RunCommand(
@@ -83,6 +84,7 @@ PLUGIN = Plugin(
         ),
         Action(
             name="metadata-prune",
+            label="outdated registry metadata",
             risk_level=RiskLevel.SAFE,
             description=(
                 "Remove registry metadata in formats this pnpm can no longer read. "

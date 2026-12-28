@@ -106,6 +106,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="builder",
+            label="build cache",
             risk_level=RiskLevel.SAFE,
             description="Remove the build cache. Builds run slower once, then recover.",
             cleanup=RunCommand("docker", "builder", "prune", "--all", "--force"),
@@ -116,10 +117,13 @@ PLUGIN = Plugin(
         ),
         Action(
             name="system",
+            label="unused images and stopped containers",
             risk_level=RiskLevel.CAUTION,
+            is_recoverable=False,
             description=(
                 "Remove all unused images, stopped containers, unused networks, and build cache. "
-                "Images must be pulled again before next use."
+                "Files inside the containers cannot be recovered, and images must be pulled "
+                "again before next use."
             ),
             cleanup=RunCommand("docker", "system", "prune", "--all", "--force"),
             size=SizeReportedByCommand(
@@ -129,7 +133,9 @@ PLUGIN = Plugin(
         ),
         Action(
             name="volumes",
+            label="unused volumes",
             risk_level=RiskLevel.DANGEROUS,
+            is_recoverable=False,
             description="Remove all unused volumes. Volume data such as databases is lost permanently.",
             cleanup=RunCommand("docker", "volume", "prune", "--all", "--force"),
             size=SizeReportedByCommand(

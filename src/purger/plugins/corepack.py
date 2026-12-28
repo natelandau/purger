@@ -29,6 +29,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="cache",
+            label="package manager versions",
             risk_level=RiskLevel.CAUTION,
             description=(
                 "Remove every yarn, pnpm, and npm version corepack downloaded. "

@@ -21,6 +21,7 @@ class MacApp:
 
     Attributes:
         action_name: The name of the action that cleans the app.
+        label: The app's name as people know it, for the clean screen.
         bundle_name: The app's name in Finder, without `.app`.
         bundle_identifier: The app's `CFBundleIdentifier`.
         description: What the action removes, and what that costs.
@@ -28,6 +29,7 @@ class MacApp:
     """
 
     action_name: str
+    label: str
     bundle_name: str
     bundle_identifier: str
     description: str
@@ -49,6 +51,7 @@ class MacApp:
         """
         return Action(
             name=self.action_name,
+            label=self.label,
             risk_level=RiskLevel.SAFE,
             description=self.description,
             cleanup=DeletePaths(found_by=lambda _settings: self.cache_paths()),

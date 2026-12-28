@@ -44,6 +44,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="a",
+            label="things",
             risk_level=RiskLevel.SAFE,
             description="Remove a.",
             cleanup=RunCommand("true"),

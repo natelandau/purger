@@ -31,6 +31,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="clean",
+            label="unused packages and downloads",
             risk_level=RiskLevel.SAFE,
             description=(
                 "Remove downloaded tarballs, packages no environment links to, the index "

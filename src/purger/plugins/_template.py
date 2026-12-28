@@ -449,28 +449,38 @@ PLUGIN = Plugin(
             # words joined by hyphens. Each action in a plugin must have a
             # different name.
             name="prune",
+            # A few words that name what the action removes, such as "unused
+            # packages". The clean screen shows it beside the plugin name. It
+            # must have 40 characters or fewer.
+            label="unused packages",
             # The risk level tells how costly it is to get the data back:
             #
             # SAFE: The tool makes the data again by itself, and the cost is
-            #   at most a slower next run. purger asks one question for all
-            #   SAFE actions, and the `--yes` flag answers it.
+            #   at most a slower next run. SAFE actions start selected on
+            #   the clean screen, and the `--yes` flag approves them.
             # CAUTION: The data is slow to get back, or the person must do
             #   something, such as install packages again. Also use it for
             #   leftovers of past runs that cannot be recovered, such as
-            #   logs, and say so in the description. purger asks about each
-            #   CAUTION action separately.
+            #   logs, and say so in the description. A CAUTION action never
+            #   starts selected.
             # DANGEROUS: The data can be lost permanently. purger offers a
             #   DANGEROUS action only when the person adds the `--dangerous`
-            #   flag, and then asks about each one separately.
+            #   flag. It never starts selected, and purger asks one last
+            #   question about the DANGEROUS actions that the person selects.
             #
             # The `--yes` flag, the `--json` flag, and a run with no terminal
             # never approve a CAUTION or DANGEROUS action.
             risk_level=RiskLevel.SAFE,
-            # The text that tells what the action removes. purger shows it in
-            # the separate prompt for each CAUTION and DANGEROUS action. The
-            # single prompt for SAFE actions names only the plugins and a
-            # total size, so it does not show this text. The JSON output
-            # reports it under the key `help`. Start with a verb such as
+            # Set `is_recoverable=False` when no download or rebuild brings
+            # the data back, as the "trash" action does. The clean screen then
+            # lists a CAUTION action under "Cannot be recovered". A DANGEROUS
+            # action stays under "Dangerous", and its details say that it
+            # cannot be recovered. A SAFE action cannot set it. If you leave
+            # this out, the data is recoverable.
+            # The text that tells what the action removes. The details panel of
+            # the clean screen shows it, and so does the prompt for a CAUTION
+            # or DANGEROUS action. The JSON output reports it under the key
+            # `help`. Start with a verb such as
             # "Remove". Then tell what it costs to get the data back, so that
             # the person can decide.
             description="Remove packages that no project uses. They download again when needed.",
@@ -523,6 +533,7 @@ PLUGIN = Plugin(
         ),
         Action(
             name="index",
+            label="search index",
             risk_level=RiskLevel.SAFE,
             description="Remove the search index. example-tool builds it again on its next run.",
             cleanup=RunCommand("example-tool", "index", "clear"),
@@ -540,6 +551,7 @@ PLUGIN = Plugin(
         ),
         Action(
             name="downloads",
+            label="downloaded toolchains",
             risk_level=RiskLevel.CAUTION,
             description="Remove downloaded toolchains. Large toolchains must download again before their next use.",
             cleanup=RunCommand("example-tool", "downloads", "clear"),
@@ -557,7 +569,9 @@ PLUGIN = Plugin(
         ),
         Action(
             name="trash",
+            label="items in the trash",
             risk_level=RiskLevel.CAUTION,
+            is_recoverable=False,
             description="Remove the items in the example-tool trash. They cannot be restored after this.",
             cleanup=RunCommand("example-tool", "trash", "empty"),
             # `SizeComputedBy` calls a function that you write. The function
@@ -569,6 +583,7 @@ PLUGIN = Plugin(
         ),
         Action(
             name="system",
+            label="system-wide data",
             risk_level=RiskLevel.DANGEROUS,
             description="Remove the system-wide data of example-tool. Each project must be set up again.",
             # Set `with_sudo=True` when the command must run as root. At a
@@ -586,6 +601,7 @@ PLUGIN = Plugin(
         ),
         Action(
             name="temporary-files",
+            label="temporary files",
             risk_level=RiskLevel.SAFE,
             description="Remove temporary files that example-tool left behind. The tool does not use them again.",
             # `DeletePaths` makes purger delete the files and folders itself.
@@ -608,7 +624,9 @@ PLUGIN = Plugin(
         ),
         Action(
             name="old-logs",
+            label="old logs",
             risk_level=RiskLevel.CAUTION,
+            is_recoverable=False,
             description="Remove example-tool logs older than the max_age_days setting. You cannot examine those past runs after this.",
             # Give `found_by=` a function when the paths depend on settings
             # or on what is on disk. The function receives the settings and
@@ -627,8 +645,8 @@ PLUGIN = Plugin(
             # does not add the size of the action to the total.
             adds_to_plugin_total_size=True,
             # A function that divides the size of the action into labeled
-            # rows. The rows show with `-v`, and in the `details` of the JSON
-            # output. The function receives the size of each path that the
+            # rows. The rows show in the details panel of the clean screen,
+            # with `-v`, and in the `details` of the JSON output. The function receives the size of each path that the
             # action found, and the settings. It returns `SizeBreakdownRow`
             # objects, such as one row for each project. If you leave this out,
             # an action with paths shows one row for each path, and an action
@@ -638,7 +656,9 @@ PLUGIN = Plugin(
         ),
         Action(
             name="crash-reports",
+            label="crash reports",
             risk_level=RiskLevel.CAUTION,
+            is_recoverable=False,
             description="Remove example-tool crash reports. You cannot examine those past crashes after this.",
             cleanup=DeletePaths(found_by=crash_reports),
             adds_to_plugin_total_size=True,

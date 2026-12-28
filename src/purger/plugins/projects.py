@@ -273,6 +273,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="caches",
+            label="tool caches",
             risk_level=RiskLevel.SAFE,
             description="Remove tool caches in your projects, such as .mypy_cache and __pycache__. Tools rebuild them on their next run.",
             cleanup=DeletePaths(found_by=project_caches),
@@ -280,6 +281,7 @@ PLUGIN = Plugin(
         ),
         Action(
             name="dependencies",
+            label="dependencies of idle projects",
             risk_level=RiskLevel.CAUTION,
             description="Remove installed dependencies, such as node_modules and .venv, from projects untouched for a while. Reinstall them before you work on a project again.",
             cleanup=DeletePaths(found_by=project_dependencies),
@@ -287,6 +289,7 @@ PLUGIN = Plugin(
         ),
         Action(
             name="builds",
+            label="build output of idle projects",
             risk_level=RiskLevel.CAUTION,
             description="Remove build output, such as target and dist, from projects untouched for a while. The next build starts from scratch.",
             cleanup=DeletePaths(found_by=project_builds),
@@ -294,7 +297,9 @@ PLUGIN = Plugin(
         ),
         Action(
             name="custom",
+            label="folders from your include setting",
             risk_level=RiskLevel.CAUTION,
+            is_recoverable=False,
             description="Remove the folders named in the include setting. purger cannot tell how costly they are to rebuild.",
             cleanup=DeletePaths(found_by=project_custom_folders),
             size_breakdown=one_row_per_project,

@@ -239,6 +239,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="unavailable",
+            label="devices Xcode cannot run",
             risk_level=RiskLevel.SAFE,
             description=(
                 "Remove simulator devices whose runtime the installed Xcode no longer "
@@ -250,7 +251,9 @@ PLUGIN = Plugin(
         ),
         Action(
             name="reset",
+            label="apps and data in shut-down devices",
             risk_level=RiskLevel.DANGEROUS,
+            is_recoverable=False,
             description=(
                 "Remove the apps, data, and settings in simulator devices that are shut down. "
                 "The devices stay, but their contents cannot be recovered."
