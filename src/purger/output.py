@@ -62,10 +62,10 @@ def _styled_size(size: int | None) -> Text:
 def is_partial(report: PluginReport) -> bool:
     """Report whether a clean would free only part of a tool's measured size.
 
-    A tool is exact when every included action has a known size, or when the
-    known sizes cover the whole total size, such as a full-wipe action under
-    `--dangerous`, or when there is nothing to free. The report holds only the
-    actions this run includes.
+    A tool is exact when the known sizes of its actions cover the whole total
+    size, such as a full-wipe action under `--dangerous`, or when there is
+    nothing to free. When the total size is unknown, it is exact only if every
+    action has a known size. The report holds only the actions this run includes.
 
     Args:
         report: The measured plugin.
@@ -74,8 +74,10 @@ def is_partial(report: PluginReport) -> bool:
         bool: True when the size shown is more than a clean is known to free.
     """
     sizes = [action.size_bytes for action in report.actions]
-    if None not in sizes:
+    if not sizes:
         return False
+    if report.total_size_bytes is None:
+        return None in sizes
     # An unknown size outside the total size means a zero total size may still hide data.
     unknown_outside = any(
         action.size_bytes is None and action.action.adds_to_plugin_total_size
@@ -84,9 +86,13 @@ def is_partial(report: PluginReport) -> bool:
     if report.total_size_bytes == 0 and not unknown_outside:
         return False
     known = sum_known(sizes)
-    if report.total_size_bytes is None or known is None:
+    if known is None:
         return True
-    return known < report.total_size_bytes
+    # The total and the actions are measured moments apart, so a file written in
+    # between can leave a gap. Only a gap that shows in the printed sizes counts.
+    return known < report.total_size_bytes and human_size(known) != human_size(
+        report.total_size_bytes
+    )
 
 
 def _table() -> Table:
