@@ -101,6 +101,7 @@ def test_brew_total_size_counts_versions_both_actions_remove_once(
         ("brew", "--cellar"): f"{tmp_path}\n",
         ("brew", "autoremove", "--dry-run"): "==> Would autoremove 1 unneeded formula:\nlibfoo\n",
         brew.BREW_CLEANUP_DRY_RUN_COMMAND: cleanup_output,
+        brew.BREW_CACHE_DIRECTORY_COMMAND: f"{tmp_path / 'cache'}\n",
     }
     mocker.patch(
         "purger.plugins.brew.run_command",
@@ -139,6 +140,24 @@ def test_brew_total_size_falls_back_to_cleanup_when_autoremove_fails(
 
     # When / Then
     assert brew.bytes_freed_by_both_actions(output) == 2048
+
+
+def test_brew_cleanup_is_blocked_by_a_relative_cache_folder(mocker: MockerFixture) -> None:
+    """Verify only the cache cleanup is blocked when brew names a relative cache folder."""
+    # Given
+    for module in ("purger.sizing", "purger.plugins.brew"):
+        mocker.patch(
+            f"{module}.run_command", autospec=True, return_value=make_completed(stdout="rel\n")
+        )
+
+    # When
+    report = measure_plugin(
+        brew.PLUGIN, include_dangerous=False, settings=Config().settings_for(brew.PLUGIN)
+    )
+
+    # Then
+    blocked = {r.action.name: r.unsafe_reason is not None for r in report.actions}
+    assert blocked == {"cleanup": True, "autoremove": False}
 
 
 _BREW = "/opt/homebrew/Library/Homebrew"

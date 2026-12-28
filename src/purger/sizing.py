@@ -2,6 +2,7 @@
 
 import logging
 import re
+import shlex
 import stat
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
@@ -10,6 +11,7 @@ from os import PathLike
 from pathlib import Path
 
 from nclutils.sh import ShellCommandError, run_command
+from nclutils.strings import strip_ansi
 
 from purger.details import action_details
 from purger.plugin import (
@@ -29,7 +31,7 @@ from purger.plugin import (
     first_report_of,
 )
 from purger.reports import ActionReport, PluginReport, sum_known
-from purger.safety import has_symlinked_parent, invoking_home
+from purger.safety import contains_home, has_symlinked_parent, invoking_home
 
 logger = logging.getLogger(__name__)
 
@@ -236,7 +238,8 @@ def printed_directory(output: str, *, single_line: bool = False) -> Path:
         ValueError: If the output does not name an absolute path, or holds
             several lines when `single_line` is set.
     """
-    lines = nonblank_lines(output)
+    # FORCE_COLOR and CLICOLOR_FORCE make tools such as uv color the path even in a pipe.
+    lines = nonblank_lines(strip_ansi(output))
     if single_line and len(lines) != 1:
         msg = f"expected one absolute directory, got {output!r}"
         raise ValueError(msg)
@@ -419,6 +422,32 @@ def _measure_size(
     return _Measurement(size_bytes=size)
 
 
+def _unsafe_reason(action: Action, *, outputs: _SizeOutputs) -> str | None:
+    """Explain why the cache folder an action's tool names must not be cleaned, or return None.
+
+    Anything but one absolute folder below or outside home is refused, since the
+    tool's cleanup would act on that same answer.
+    """
+    cleanup = action.cleanup_command
+    if cleanup is None or cleanup.cache_folder_command is None:
+        return None
+    command = cleanup.cache_folder_command
+    name = shlex.join(command)
+    stdout = _command_output(label=action.name, command=command, outputs=outputs)
+    if stdout is None:
+        return f"`{name}` failed, so the folder to clean is unknown"
+    try:
+        folder = printed_directory(stdout, single_line=True)
+    except ValueError:
+        return f"`{name}` printed {stdout.strip()!r}, expected one absolute folder"
+    try:
+        if contains_home(folder):
+            return f"`{name}` printed {str(folder)!r}, which is or contains your home folder"
+    except (OSError, RuntimeError) as exc:
+        return f"cannot check the folder that `{name}` printed, {str(folder)!r}: {exc}"
+    return None
+
+
 def measure_action(
     action: Action,
     *,
@@ -502,7 +531,7 @@ def _plugin_total(
 def measure_plugin(
     plugin: Plugin, *, include_dangerous: bool, settings: PluginSettings, with_details: bool = False
 ) -> PluginReport:
-    """Measure a plugin and its actions.
+    """Measure a plugin and its actions, and check that each action is safe to offer.
 
     The plugin's size is its `total_size` when it declares one, plus the known
     sizes of measured actions marked `adds_to_plugin_total_size`. Without a
@@ -525,6 +554,8 @@ def measure_plugin(
             plugin, include_dangerous=include_dangerous, total_only=False
         )
     ]
+    for report in reports:
+        report.unsafe_reason = _unsafe_reason(report.action, outputs=outputs)
     return PluginReport(
         plugin=plugin,
         total_size_bytes=_plugin_total(plugin, reports=reports, settings=settings, outputs=outputs),

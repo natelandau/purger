@@ -169,6 +169,9 @@ def _filter_candidates(reports: list[PluginReport], opts: CleanOptions) -> list[
         for action_report in plugin_report.actions:
             if action_report.action.risk_level is RiskLevel.DANGEROUS and not opts.dangerous:
                 action_report.status = Status.DECLINED
+            elif action_report.unsafe_reason is not None:
+                action_report.status = Status.SKIPPED
+                action_report.error = action_report.unsafe_reason
             elif _nothing_to_clean(action_report=action_report, plugin_report=plugin_report):
                 action_report.status = Status.NOTHING_TO_CLEAN
             else:

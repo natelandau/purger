@@ -362,24 +362,39 @@ class RunCommand:
     Attributes:
         argv: The command and its arguments.
         with_sudo: Whether the command needs root, so purger asks for it.
+        cache_folder_command: A command that prints the folder the cleanup
+            empties. purger skips the cleanup when the answer is not safe to clean.
     """
 
     argv: tuple[str, ...]
     with_sudo: bool
+    cache_folder_command: tuple[str, ...] | None
 
-    def __init__(self, *argv: str, with_sudo: bool = False) -> None:
+    def __init__(
+        self,
+        *argv: str,
+        with_sudo: bool = False,
+        cache_folder_command: tuple[str, ...] | None = None,
+    ) -> None:
         """Store the command, rejecting an empty one.
 
         Args:
             *argv: The command and its arguments.
             with_sudo: Whether the command needs root.
+            cache_folder_command: A command that prints the folder the cleanup empties.
         """
         if not argv:
             msg = "RunCommand needs at least one argv word"
             raise ValueError(msg)
         _require_strings("RunCommand", "argv words", argv)
+        if cache_folder_command is not None:
+            _require_strings("RunCommand", "cache_folder_command", cache_folder_command)
+            if not cache_folder_command:
+                msg = "RunCommand cache_folder_command needs at least one word"
+                raise ValueError(msg)
         object.__setattr__(self, "argv", argv)
         object.__setattr__(self, "with_sudo", with_sudo)
+        object.__setattr__(self, "cache_folder_command", cache_folder_command)
 
 
 @dataclass(frozen=True, init=False)

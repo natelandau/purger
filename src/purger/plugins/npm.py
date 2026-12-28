@@ -68,14 +68,23 @@ PLUGIN = Plugin(
             name="verify",
             risk_level=RiskLevel.SAFE,
             description="Garbage-collect cache data that is no longer needed and verify the rest.",
-            cleanup=RunCommand("npm", "cache", "verify"),
+            cleanup=RunCommand(
+                "npm", "cache", "verify", cache_folder_command=NPM_CACHE_DIRECTORY_COMMAND
+            ),
             size=SizeUnknown(reason="npm cannot preview what cache verify removes"),
         ),
         Action(
             name="npx",
             risk_level=RiskLevel.SAFE,
             description="Remove packages cached by npx. They download again on the next npx run.",
-            cleanup=RunCommand("npm", "cache", "npx", "rm", "--force"),
+            cleanup=RunCommand(
+                "npm",
+                "cache",
+                "npx",
+                "rm",
+                "--force",
+                cache_folder_command=NPM_CACHE_DIRECTORY_COMMAND,
+            ),
             size=SizeOfDirectoryPrintedBy(NPM_CACHE_DIRECTORY_COMMAND, subpaths=("_npx",)),
             explain_failure=explain_npx_failure,
         ),
@@ -83,7 +92,9 @@ PLUGIN = Plugin(
             name="clean",
             risk_level=RiskLevel.DANGEROUS,
             description="Wipe the entire package cache. Every package is downloaded again on next install.",
-            cleanup=RunCommand("npm", "cache", "clean", "--force"),
+            cleanup=RunCommand(
+                "npm", "cache", "clean", "--force", cache_folder_command=NPM_CACHE_DIRECTORY_COMMAND
+            ),
             size=SizeOfDirectoryPrintedBy(NPM_CACHE_DIRECTORY_COMMAND, subpaths=("_cacache",)),
         ),
     ),

@@ -171,6 +171,8 @@ Each cleanup action has one tier. The tier controls how purger asks for confirma
 | `caution`   | The cache can be rebuilt, but the rebuild is slow or a large download.                | One prompt for each action.                     |
 | `dangerous` | The action can destroy data that cannot be recreated, or it removes a complete cache. | Shown only with `--dangerous`. One prompt each. |
 
+For tools that can report their cache folder, such as npm, uv, and Homebrew, purger asks for that folder before it offers a cache cleanup. purger skips the cleanup and shows the reason if the tool does not report one absolute path, or if the folder is or contains your home folder.
+
 The `--yes` flag skips only the prompt for `safe` actions. A `caution` or `dangerous` action never runs unless a person answers its prompt.
 
 > **Warning:** Docker `volumes` is a `dangerous` action. It deletes every volume that no container uses, which includes the data of local databases.

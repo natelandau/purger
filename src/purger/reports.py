@@ -31,7 +31,11 @@ class SkipReason(StrEnum):
 
 @dataclass
 class ActionReport:
-    """Measured size and outcome of one action."""
+    """Measured size and outcome of one action.
+
+    `unsafe_reason` says why the action must not run, such as a tool that names
+    the home folder as its cache, or is None when nothing blocks it.
+    """
 
     action: Action
     size_bytes: int | None
@@ -39,6 +43,7 @@ class ActionReport:
     status: Status | None = None
     error: str | None = None
     details: list[SizeBreakdownRow] = field(default_factory=list)
+    unsafe_reason: str | None = None
 
 
 @dataclass(kw_only=True)

@@ -24,7 +24,7 @@ def test_uv_sizes_from_the_machine_readable_cache_size(mocker: MockerFixture) ->
 
     # Then
     assert report.total_size_bytes == 123456
-    assert run.call_args.args[0] == list(uv.UV_CACHE_SIZE_COMMAND)
+    assert list(uv.UV_CACHE_SIZE_COMMAND) in [call.args[0] for call in run.call_args_list]
     sizes = {a.action.name: a.size_bytes for a in report.actions}
     assert sizes == {"prune": None, "clean": 123456}
 
@@ -71,3 +71,19 @@ def test_uv_prune_size_is_unknown() -> None:
 
     # When / Then
     assert isinstance(action.size, SizeUnknown)
+
+
+def test_uv_cleanups_are_blocked_by_a_relative_cache_folder(mocker: MockerFixture) -> None:
+    """Verify no uv cleanup is offered when uv names a relative cache folder."""
+    # Given
+    mocker.patch(
+        "purger.sizing.run_command", autospec=True, return_value=make_completed(stdout="rel\n")
+    )
+
+    # When
+    report = measure_plugin(
+        uv.PLUGIN, include_dangerous=True, settings=Config().settings_for(uv.PLUGIN)
+    )
+
+    # Then
+    assert all(action.unsafe_reason is not None for action in report.actions)

@@ -457,3 +457,20 @@ def test_risky_prompt_mentions_sudo() -> None:
     # Then
     assert "Requires sudo" in rooty_text
     assert "sudo" not in plain_text
+
+
+@pytest.mark.parametrize("risk_level", list(RiskLevel))
+def test_plan_clean_never_offers_an_unsafe_action(risk_level: RiskLevel) -> None:
+    """Verify an unsafe action is skipped with its reason while the others still run."""
+    # Given
+    rep = _report(unsafe=(risk_level, {}), fine=(RiskLevel.SAFE, {}))
+    unsafe, fine = rep.actions
+    unsafe.unsafe_reason = "bad folder"
+
+    # When
+    approved, confirm = _run([rep], FakeConfirm([True, True]), interactive=True, dangerous=True)
+
+    # Then
+    assert approved == [fine]
+    assert len(confirm.prompts) == 1
+    assert (unsafe.status, unsafe.error) == (Status.SKIPPED, "bad folder")

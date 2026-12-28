@@ -19,6 +19,7 @@ from purger.sizing import SIZE_COMMAND_TIMEOUT_SECONDS, disk_usage, parse_human_
 _FREED = re.compile(r"free approximately (.+?) of disk space")
 _DECIMAL_LOOKING_UNIT = re.compile(r"([KMGT])B\s*$", re.IGNORECASE)
 _WOULD_REMOVE = re.compile(r"^Would remove: (.+) \([^()]*\)$", re.MULTILINE)
+BREW_CACHE_DIRECTORY_COMMAND = ("brew", "--cache")
 BREW_CLEANUP_DRY_RUN_COMMAND = ("brew", "cleanup", "--prune=all", "--dry-run")
 
 
@@ -120,7 +121,9 @@ PLUGIN = Plugin(
             name="cleanup",
             risk_level=RiskLevel.SAFE,
             description="Remove old formula versions and the entire download cache.",
-            cleanup=RunCommand("brew", "cleanup", "--prune=all"),
+            cleanup=RunCommand(
+                "brew", "cleanup", "--prune=all", cache_folder_command=BREW_CACHE_DIRECTORY_COMMAND
+            ),
             size=SizeReportedByCommand(
                 BREW_CLEANUP_DRY_RUN_COMMAND, read_size=bytes_freed_by_cleanup
             ),

@@ -9,6 +9,7 @@ from purger.safety import (
     UnsafePathError,
     _device,
     _validated_location,
+    contains_home,
     delete_path,
     invoking_home,
     resolve_home_folder,
@@ -424,3 +425,19 @@ def test_resolve_home_folder_reports_an_unreadable_device(
 
     # Then
     assert result == "it cannot be read (Permission denied)"
+
+
+def test_contains_home_finds_home_below_a_folder_that_is_not_its_parent(
+    home: Path, tmp_path: Path, mocker: MockerFixture
+) -> None:
+    """Verify a folder that repeats the path to home counts, as macOS's data volume does."""
+    # Given a second root that leads to the same home folder
+    mocker.patch("purger.safety.invoking_home", autospec=True, return_value=home)
+    real_home = home.resolve()
+    second_root = tmp_path / "second-root"
+    alias = second_root / real_home.relative_to(real_home.anchor)
+    alias.parent.mkdir(parents=True)
+    alias.symlink_to(real_home)
+
+    # When / Then
+    assert contains_home(second_root)

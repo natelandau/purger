@@ -5,9 +5,10 @@ from pathlib import Path
 import pytest
 from pytest_mock import MockerFixture
 
+from purger.config import Config
 from purger.plugin import SizeComputedBy
 from purger.plugins import pnpm
-from purger.sizing import disk_usage
+from purger.sizing import disk_usage, measure_plugin
 from tests.conftest import make_completed
 
 
@@ -79,3 +80,19 @@ def test_pnpm_skips_while_pnpm_runs(cmdline: list[str], expected: bool) -> None:
 
     # When / Then
     assert pnpm.PLUGIN.skip_while_running(cmdline) is expected
+
+
+def test_pnpm_cleanups_are_blocked_by_a_relative_cache_folder(mocker: MockerFixture) -> None:
+    """Verify no pnpm cleanup is offered when pnpm names a relative cache folder."""
+    # Given
+    mocker.patch(
+        "purger.sizing.run_command", autospec=True, return_value=make_completed(stdout="rel\n")
+    )
+
+    # When
+    report = measure_plugin(
+        pnpm.PLUGIN, include_dangerous=True, settings=Config().settings_for(pnpm.PLUGIN)
+    )
+
+    # Then
+    assert all(action.unsafe_reason is not None for action in report.actions)
