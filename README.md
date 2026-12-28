@@ -24,7 +24,7 @@ purger runs on macOS and Linux. Each supported tool is a plugin, and each plugin
 - `flatpak` (Linux): runtimes and extensions that no app uses, in your user installation and, with sudo, the system installation.
 - `go` (macOS, Linux): the build cache and the module download cache.
 - `macports` (macOS): build files, source archives, and inactive ports. Both actions run with sudo.
-- `maestro` (macOS, Linux): logs, screenshots, and local recordings of past `maestro test` runs, and the temp folders that runs on iOS leave behind. Skipped while Maestro runs.
+- `maestro` (macOS, Linux): logs, screenshots, and local recordings of past `maestro test` runs, and the test results and crash reports that runs on iOS leave in temp folders. Skipped while Maestro runs.
 - `mise` (macOS, Linux): stale cache files and unused tool versions, or the entire cache with `--dangerous`.
 - `npm` (macOS, Linux): unneeded cache data and the npx cache, or the entire cache with `--dangerous`.
 - `pacman` (Linux): cached package versions beyond the newest 3, and every cached version of uninstalled packages. Needs `paccache` from pacman-contrib, and runs with sudo.

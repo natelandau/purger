@@ -166,7 +166,7 @@ _EXPECTED_ACTIONS: list[tuple[str, str, RiskLevel, tuple[str, ...] | None]] = [
     ),
     ("claude-code", "temp", RiskLevel.CAUTION, None),
     ("maestro", "test-output", RiskLevel.CAUTION, None),
-    ("maestro", "temp", RiskLevel.SAFE, None),
+    ("maestro", "temp", RiskLevel.CAUTION, None),
     ("macports", "reclaim", RiskLevel.CAUTION, ("/opt/local/bin/port", "-N", "reclaim")),
     ("mise", "cache-prune", RiskLevel.SAFE, ("mise", "cache", "prune")),
     ("mise", "prune", RiskLevel.CAUTION, ("mise", "prune", "--yes")),

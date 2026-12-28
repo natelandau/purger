@@ -80,8 +80,11 @@ PLUGIN = Plugin(
         ),
         Action(
             name="temp",
-            risk_level=RiskLevel.SAFE,
-            description="Remove the temp folders that past Maestro runs on iOS left behind.",
+            risk_level=RiskLevel.CAUTION,
+            description=(
+                "Remove the temp folders of past Maestro runs on iOS, which hold test results "
+                "and crash reports. They cannot be recovered."
+            ),
             cleanup=DeletePaths(found_by=lambda _settings: maestro_temp_folders()),
         ),
     ),
