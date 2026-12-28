@@ -6,6 +6,7 @@ import pytest
 from pytest_mock import MockerFixture
 
 from purger.plugins import yarn
+from purger.sizing import expand_paths
 
 
 def test_yarn_available_only_with_a_cache(
@@ -40,6 +41,21 @@ def test_yarn_cache_follows_xdg_cache_home(monkeypatch: pytest.MonkeyPatch) -> N
     # Then
     assert "/home/me/xdg/yarn/*" in patterns
     assert "~/.cache/yarn/*" in patterns
+
+
+def test_yarn_leaves_the_cache_that_projects_load_packages_from(
+    tmp_path: Path, mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify the Yarn 2+ cache is never matched, since Plug'n'Play projects run from it."""
+    # Given a home that holds only a Yarn 2+ cache
+    monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
+    mocker.patch("purger.sizing.invoking_home", return_value=tmp_path)
+    package = tmp_path / ".yarn" / "berry" / "cache" / "left-pad.zip"
+    package.parent.mkdir(parents=True)
+    package.write_bytes(b"x")
+
+    # When / Then
+    assert expand_paths(yarn.yarn_cache_globs()) == []
 
 
 _NODE = "/opt/homebrew/bin/node"

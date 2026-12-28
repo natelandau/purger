@@ -54,10 +54,11 @@ Folders that `DeletePaths` must not delete from:
 - Do not delete packages that projects read directly from a shared folder.
   Such a folder looks like a cache, but the projects have no copy of their
   own. Examples are `~/.m2/repository` (Maven), `~/.cargo/registry/src`
-  (Cargo), and the `DENO_DIR` folder (Deno).
-- After such a deletion, a project cannot build offline until its packages
-  download again. Some packages cannot download again, such as those that
-  `mvn install` puts in `~/.m2/repository`.
+  (Cargo), `~/.yarn/berry/cache` (Yarn 2 and later), and the `DENO_DIR`
+  folder (Deno).
+- After such a deletion, a project can fail to run, or cannot build offline,
+  until its packages download again. Some packages cannot download again,
+  such as those that `mvn install` puts in `~/.m2/repository`.
 - If the tool has its own cleanup command for the folder, such as
   `go clean -modcache`, use `RunCommand`. Tell the cost in the description
   of the action. If the command removes packages that projects still use, do
