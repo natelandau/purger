@@ -332,13 +332,21 @@ def _labeled(
             )
 
 
+def _warn_unsafe(reports: list[PluginReport]) -> None:
+    """Name each action that will not run because its cache folder is not safe to clean."""
+    for label, report in _labeled(reports):
+        if report.unsafe_reason is not None:
+            pp.warning(f"Skipped {label}: {report.unsafe_reason}")
+
+
 def _warn_not_run(reports: list[PluginReport]) -> None:
     """Explain which actions a non-interactive run left alone, and why."""
     safe: list[str] = []
     risky: list[str] = []
     sudo: list[str] = []
     for label, report in _labeled(reports):
-        if report.status is Status.SKIPPED:
+        # Every other skip records its reason in `error` and is reported on its own.
+        if report.status is Status.SKIPPED and report.error is None:
             sudo.append(label)
         elif report.status is Status.DECLINED:
             (safe if report.action.risk_level is RiskLevel.SAFE else risky).append(label)
@@ -512,6 +520,8 @@ def clean(
     if not json_output:
         _print_overview(scan.reports, verbosity=verbosity, by_action=True)
     _report_skipped(scan.skipped, names=plugins, list_unnamed=verbosity > 0 and not json_output)
+
+    _warn_unsafe(scan.reports)
 
     interactive = sys.stdin.isatty() and not json_output
     opts = CleanOptions(dangerous=dangerous, dry_run=dry_run, yes=yes, interactive=interactive)

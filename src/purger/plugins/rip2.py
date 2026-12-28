@@ -41,7 +41,9 @@ PLUGIN = Plugin(
                 "Remove everything in the rip2 graveyard. "
                 "Buried files can no longer be restored with `rip -u`."
             ),
-            cleanup=RunCommand("rip", "--decompose", "--force"),
+            cleanup=RunCommand(
+                "rip", "--decompose", "--force", cache_folder_command=RIP_GRAVEYARD_COMMAND
+            ),
             size=SizeOfDirectoryPrintedBy(RIP_GRAVEYARD_COMMAND),
         ),
     ),

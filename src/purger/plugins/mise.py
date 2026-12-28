@@ -59,7 +59,9 @@ PLUGIN = Plugin(
             name="cache-prune",
             risk_level=RiskLevel.SAFE,
             description="Remove cache files not accessed in the last 30 days.",
-            cleanup=RunCommand("mise", "cache", "prune"),
+            cleanup=RunCommand(
+                "mise", "cache", "prune", cache_folder_command=MISE_CACHE_DIRECTORY_COMMAND
+            ),
             size=SizeUnknown(reason="mise cannot preview which cache files prune removes"),
         ),
         Action(
@@ -77,7 +79,9 @@ PLUGIN = Plugin(
             name="cache-clear",
             risk_level=RiskLevel.DANGEROUS,
             description="Wipe the entire mise cache. Tool metadata and downloads are fetched again.",
-            cleanup=RunCommand("mise", "cache", "clear"),
+            cleanup=RunCommand(
+                "mise", "cache", "clear", cache_folder_command=MISE_CACHE_DIRECTORY_COMMAND
+            ),
             size=SizeOfDirectoryPrintedBy(MISE_CACHE_DIRECTORY_COMMAND),
         ),
     ),

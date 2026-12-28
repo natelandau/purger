@@ -25,6 +25,33 @@ def invoking_home() -> Path:
     return find_user_home_dir() or Path.home()
 
 
+def contains_home(folder: Path) -> bool:
+    """Report whether a folder is the invoking user's home or one of its parents.
+
+    Use this before a tool empties its own cache folder, since a wrong setting
+    could point the tool at every file the user has.
+
+    Args:
+        folder: An absolute path, which does not have to exist.
+
+    Returns:
+        bool: True when home is the folder or lies below it.
+
+    Raises:
+        OSError: If the folder exists but cannot be inspected.
+        RuntimeError: If no home directory can be determined.
+    """
+    if not folder.exists():
+        return False
+    home = invoking_home().resolve()
+    # samefile also matches a different spelling on a case-insensitive filesystem.
+    if any(folder.samefile(location) for location in (home, *home.parents)):
+        return True
+    # macOS also exposes home below /System/Volumes/Data, which is not one of its parents.
+    home_below_folder = folder / home.relative_to(home.anchor)
+    return home_below_folder.exists() and home_below_folder.samefile(home)
+
+
 def _device(path: Path) -> int | None:
     """Return the device id of a path without following a final symlink, or None if missing.
 

@@ -59,7 +59,15 @@ PLUGIN = Plugin(
                 "Remove packages bun has not downloaded or linked in 30 days. "
                 "They download again when a project needs them."
             ),
-            cleanup=RunCommand("bun", "pm", "cache", "prune", "--max-age", "30"),
+            cleanup=RunCommand(
+                "bun",
+                "pm",
+                "cache",
+                "prune",
+                "--max-age",
+                "30",
+                cache_folder_command=BUN_CACHE_DIRECTORY_COMMAND,
+            ),
             size=SizeUnknown(reason="bun cannot preview which packages cache prune removes"),
         ),
         Action(
@@ -69,7 +77,9 @@ PLUGIN = Plugin(
                 "Wipe the entire bun package cache. Every package downloads again, "
                 "and projects that use bun's global store need `bun install` first."
             ),
-            cleanup=RunCommand("bun", "pm", "cache", "rm"),
+            cleanup=RunCommand(
+                "bun", "pm", "cache", "rm", cache_folder_command=BUN_CACHE_DIRECTORY_COMMAND
+            ),
             size=SizeOfDirectoryPrintedBy(BUN_CACHE_DIRECTORY_COMMAND),
         ),
     ),

@@ -860,15 +860,18 @@ def test_command_action_size_breakdown_that_raises_leaves_no_rows() -> None:
     assert report.actions[0].details == []
 
 
-def test_printed_directory_reads_first_line_and_resolves(tmp_path: Path) -> None:
-    """Verify the printed folder is read past blank lines and through symlinks."""
+@pytest.mark.parametrize(
+    "output", ["\n{link}\n", "\x1b[36m{link}\x1b[39m\n"], ids=["blank-line", "colored"]
+)
+def test_printed_directory_reads_first_line_and_resolves(tmp_path: Path, output: str) -> None:
+    """Verify the printed folder is read past blank lines and colors, and through symlinks."""
     # Given a symlink to a real folder
     real = tmp_path / "real"
     real.mkdir()
     (tmp_path / "link").symlink_to(real)
 
     # When / Then
-    assert printed_directory(f"\n{tmp_path / 'link'}\n") == real.resolve()
+    assert printed_directory(output.format(link=tmp_path / "link")) == real.resolve()
 
 
 @pytest.mark.parametrize("output", ["", "gems\n"])
@@ -1279,3 +1282,65 @@ def test_delete_paths_with_raising_found_by_is_nothing_to_clean() -> None:
     assert report.total_size_bytes == 0
     assert report.actions[0].size_bytes == 0
     assert report.actions[0].status is Status.NOTHING_TO_CLEAN
+
+
+def _unsafe_reason_of(cleanup: RunCommand) -> str | None:
+    """Measure a plugin whose only action runs the given cleanup, and return why it is blocked."""
+    action = _new_action(cleanup=cleanup, size=SizeUnknown(reason="test"))
+    plugin = Plugin(name="p", description="d", actions=(action,))
+    report = measure_plugin(plugin, include_dangerous=False, settings=_no_settings())
+    return report.actions[0].unsafe_reason
+
+
+_PRUNE = RunCommand("tool", "prune", cache_folder_command=("tool", "dir"))
+
+
+@pytest.mark.parametrize(
+    "output",
+    ["", "rel", "~/cache", "off", "/a\n/b\n", "{home}", "{home}/..", "/"],
+    ids=["empty", "relative", "tilde", "word", "two-lines", "home", "above-home", "root"],
+)
+def test_cache_folder_that_is_not_safe_blocks_the_action(
+    tmp_path: Path, mocker: MockerFixture, output: str
+) -> None:
+    """Verify an action is blocked unless its tool names one absolute folder that spares home."""
+    # Given
+    home = tmp_path / "home"
+    home.mkdir()
+    mocker.patch("purger.safety.invoking_home", autospec=True, return_value=home)
+    _printing(mocker, output.format(home=home))
+
+    # When
+    reason = _unsafe_reason_of(_PRUNE)
+
+    # Then
+    assert reason is not None
+    assert "tool dir" in reason
+
+
+@pytest.mark.parametrize("folder", ["home/.cache/tool", "elsewhere", "home/missing"])
+def test_cache_folder_that_is_safe_does_not_block_the_action(
+    tmp_path: Path, mocker: MockerFixture, folder: str
+) -> None:
+    """Verify a folder below home, outside it, or not created yet leaves the action available."""
+    # Given
+    home = tmp_path / "home"
+    (home / ".cache" / "tool").mkdir(parents=True)
+    (tmp_path / "elsewhere").mkdir()
+    mocker.patch("purger.safety.invoking_home", autospec=True, return_value=home)
+    _printing(mocker, f"{tmp_path / folder}\n")
+
+    # When
+    reason = _unsafe_reason_of(_PRUNE)
+
+    # Then
+    assert reason is None
+
+
+def test_cache_folder_command_that_fails_blocks_the_action() -> None:
+    """Verify an action is blocked when its tool cannot say which folder it cleans."""
+    # Given
+    cleanup = RunCommand("true", cache_folder_command=("false",))
+
+    # When / Then
+    assert _unsafe_reason_of(cleanup) is not None

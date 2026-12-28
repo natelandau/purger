@@ -6,7 +6,14 @@ import pkgutil
 import pytest
 
 import purger.plugins
-from purger.plugin import Action, Plugin, RiskLevel, RunCommand, SizeUnknown
+from purger.plugin import (
+    Action,
+    Plugin,
+    RiskLevel,
+    RunCommand,
+    SizeOfDirectoryPrintedBy,
+    SizeUnknown,
+)
 from purger.registry import discover_plugins
 
 _PLUGINS = list(discover_plugins().values())
@@ -255,3 +262,27 @@ def test_plugin_action_description_starts_with_a_verb(plugin: Plugin) -> None:
 
     # Then
     assert {name: word for name, word in first_words.items() if word not in verbs} == {}
+
+
+@pytest.mark.parametrize("plugin", _PLUGINS, ids=lambda p: p.name)
+def test_plugin_that_can_ask_for_its_folder_checks_it_before_cleaning(plugin: Plugin) -> None:
+    """Verify a cleanup is checked against the folder its tool prints, not only sized by it."""
+    # Given
+    unchecked: list[str] = []
+
+    # When
+    for action in plugin.actions:
+        if not isinstance(action.cleanup, RunCommand):
+            continue
+        # An action outside the total cleans other data than the folder the total measures.
+        sizes = (
+            [action.size] if action.adds_to_plugin_total_size else [action.size, plugin.total_size]
+        )
+        if (
+            any(isinstance(size, SizeOfDirectoryPrintedBy) for size in sizes)
+            and action.cleanup.cache_folder_command is None
+        ):
+            unchecked.append(action.name)
+
+    # Then
+    assert unchecked == []

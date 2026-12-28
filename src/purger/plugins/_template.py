@@ -479,7 +479,18 @@ PLUGIN = Plugin(
             # `RunCommand` runs the cleanup command of the tool. Give the
             # program and each argument as a separate string. purger does not
             # use a shell, so the arguments need no quotes.
-            cleanup=RunCommand("example-tool", "cache", "prune"),
+            #
+            # `cache_folder_command` is a command that prints the folder that
+            # the cleanup empties. Set it when the tool has such a command.
+            # purger runs it before it offers the action. If the command
+            # fails, or does not print exactly one absolute path, or prints
+            # the home folder or a parent of it, purger skips the action and
+            # reports the reason. A wrong setting in the tool then cannot
+            # make the cleanup remove other files. If you leave this out,
+            # purger does not check the folder.
+            cleanup=RunCommand(
+                "example-tool", "cache", "prune", cache_folder_command=EXAMPLE_TOOL_HOME_COMMAND
+            ),
             # How much disk space the action frees. An action with
             # `RunCommand` must have a size. If purger cannot know the size,
             # write `SizeUnknown`, which the "system" action below shows. An

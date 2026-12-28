@@ -24,7 +24,7 @@ def test_prek_sizes_from_the_machine_readable_cache_size(mocker: MockerFixture) 
 
     # Then
     assert report.total_size_bytes == 123456
-    assert run.call_args.args[0] == list(prek.PREK_CACHE_SIZE_COMMAND)
+    assert list(prek.PREK_CACHE_SIZE_COMMAND) in [call.args[0] for call in run.call_args_list]
     sizes = {a.action.name: a.size_bytes for a in report.actions}
     assert sizes == {"gc": None, "clean": 123456}
 
@@ -71,3 +71,19 @@ def test_prek_gc_size_is_unknown() -> None:
 
     # When / Then
     assert isinstance(action.size, SizeUnknown)
+
+
+def test_prek_cleanups_are_blocked_by_a_relative_cache_folder(mocker: MockerFixture) -> None:
+    """Verify no prek cleanup is offered when prek names a relative cache folder."""
+    # Given
+    mocker.patch(
+        "purger.sizing.run_command", autospec=True, return_value=make_completed(stdout="rel\n")
+    )
+
+    # When
+    report = measure_plugin(
+        prek.PLUGIN, include_dangerous=True, settings=Config().settings_for(prek.PLUGIN)
+    )
+
+    # Then
+    assert all(action.unsafe_reason is not None for action in report.actions)

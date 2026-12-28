@@ -1384,3 +1384,27 @@ def test_each_command_starts_with_fresh_run_caches(
 
     # Then
     assert len(calls) == 2
+
+
+def test_clean_json_reports_an_unsafe_cache_folder(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Verify a tool that names a relative cache folder is never cleaned, and the reason is reported."""
+    # Given
+    cleanup = RunCommand("true", cache_folder_command=("echo", "rel"))
+    plugin = make_plugin(name="alpha", actions=(make_action(name="prune", cleanup=cleanup),))
+    mocker.patch("purger.cli.discover_plugins", autospec=True, return_value={"alpha": plugin})
+    run_action = mocker.patch("purger.execution.run_action", autospec=True)
+
+    # When
+    code = _run("clean", "--json", "--yes")
+
+    # Then
+    captured = capsys.readouterr()
+    action = json.loads(captured.out)["plugins"][0]["actions"][0]
+    assert code == ExitCode.OK
+    run_action.assert_not_called()
+    assert action["status"] == "skipped"
+    assert "'rel'" in action["error"]
+    assert "alpha/prune" in captured.err
+    assert "sudo" not in captured.err

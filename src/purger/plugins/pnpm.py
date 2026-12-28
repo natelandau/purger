@@ -14,7 +14,15 @@ from purger.plugin import (
     SizeUnknown,
     program_matching,
 )
-from purger.sizing import SIZE_COMMAND_TIMEOUT_SECONDS, disk_usage, nonblank_lines
+from purger.sizing import (
+    SIZE_COMMAND_TIMEOUT_SECONDS,
+    disk_usage,
+    nonblank_lines,
+    printed_directory,
+)
+
+PNPM_STORE_DIRECTORY_COMMAND = ("pnpm", "store", "path")
+PNPM_CACHE_DIRECTORY_COMMAND = ("pnpm", "cache", "path")
 
 
 def _stale_metadata_dirs(output: str, cache_dir: Path) -> list[Path]:
@@ -41,8 +49,11 @@ def stale_metadata_size() -> int:
     Returns:
         int: Allocated bytes of the folders `pnpm cache prune` would delete.
     """
-    cache_dir = Path(
-        run_command(["pnpm", "cache", "path"], timeout=SIZE_COMMAND_TIMEOUT_SECONDS).stdout.strip()
+    cache_dir = printed_directory(
+        run_command(
+            list(PNPM_CACHE_DIRECTORY_COMMAND), timeout=SIZE_COMMAND_TIMEOUT_SECONDS
+        ).stdout,
+        single_line=True,
     )
     output = run_command(
         ["pnpm", "cache", "prune", "--dry-run"], timeout=SIZE_COMMAND_TIMEOUT_SECONDS
@@ -54,7 +65,7 @@ PLUGIN = Plugin(
     name="pnpm",
     description="pnpm package store and outdated registry metadata",
     requires_on_path="pnpm",
-    total_size=SizeOfDirectoryPrintedBy(("pnpm", "store", "path")),
+    total_size=SizeOfDirectoryPrintedBy(PNPM_STORE_DIRECTORY_COMMAND),
     # Package scripts such as `pnpm run dev` can run for hours and leave the store alone.
     skip_while_running=program_matching(
         r"pnp[mx](\.c?js)?",
@@ -65,7 +76,9 @@ PLUGIN = Plugin(
             name="prune",
             risk_level=RiskLevel.SAFE,
             description="Remove packages that no project on this machine references.",
-            cleanup=RunCommand("pnpm", "store", "prune"),
+            cleanup=RunCommand(
+                "pnpm", "store", "prune", cache_folder_command=PNPM_STORE_DIRECTORY_COMMAND
+            ),
             size=SizeUnknown(reason="pnpm cannot preview which packages store prune removes"),
         ),
         Action(
@@ -75,7 +88,9 @@ PLUGIN = Plugin(
                 "Remove registry metadata in formats this pnpm can no longer read. "
                 "Projects pinned to an older pnpm fetch it again."
             ),
-            cleanup=RunCommand("pnpm", "cache", "prune", "--yes"),
+            cleanup=RunCommand(
+                "pnpm", "cache", "prune", "--yes", cache_folder_command=PNPM_CACHE_DIRECTORY_COMMAND
+            ),
             size=SizeComputedBy(stale_metadata_size),
             # The metadata cache lives outside the store that the total size measures.
             adds_to_plugin_total_size=True,
