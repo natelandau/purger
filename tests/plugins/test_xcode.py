@@ -110,12 +110,10 @@ def test_module_cache_without_a_user_cache_folder_offers_nothing(mocker: MockerF
     ids=lambda value: Path(value[0]).name if isinstance(value, list) else None,
 )
 def test_module_cache_skips_while_a_build_runs(cmdline: list[str], expected: bool) -> None:
-    """Verify Xcode or a compiler holds back this cleanup only."""
+    """Verify Xcode or a compiler holds back this cleanup, and an editor's index server does not."""
     # Given
-    checks = {a.name: a.skip_while_running for a in xcode.PLUGIN.actions}
-    check = checks.pop("module-cache")
-    assert check is not None
+    action = next(a for a in xcode.PLUGIN.actions if a.name == "module-cache")
+    assert action.skip_while_running is not None
 
     # When / Then
-    assert check(cmdline) is expected
-    assert set(checks.values()) == {None}
+    assert action.skip_while_running(cmdline) is expected

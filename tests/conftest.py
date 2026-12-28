@@ -4,9 +4,10 @@ import fcntl
 import os
 import shutil
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 from nclutils.sh import CompletedCommand
@@ -183,6 +184,12 @@ def make_plugin(**overrides: Any) -> Plugin:
     fields: dict[str, Any] = {"name": "p", "description": "d", "actions": (make_action(),)}
     fields.update(overrides)
     return Plugin(**fields)
+
+
+def make_process(*, cmdline: list[str] | None, parent_pids: Sequence[int] = ()) -> Mock:
+    """Build a fake psutil process with an argv and a chain of parent pids."""
+    parents = [Mock(pid=pid) for pid in parent_pids]
+    return Mock(info={"cmdline": cmdline}, pid=99999, parents=lambda: parents)
 
 
 def table_row(table: Table, name: str) -> list[str]:

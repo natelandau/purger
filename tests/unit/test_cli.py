@@ -29,7 +29,7 @@ from purger.plugin import (
     once_per_run,
 )
 from purger.reports import ActionReport, PluginReport, SkipReason, Status
-from tests.conftest import EMPTY_SETTINGS, make_action, make_plugin, table_row
+from tests.conftest import EMPTY_SETTINGS, make_action, make_plugin, make_process, table_row
 
 _SIZE = 100
 
@@ -1419,8 +1419,7 @@ def test_clean_json_skips_a_cleanup_whose_app_is_open(
     for folder in folders.values():
         folder.mkdir()
         (folder / "data").write_bytes(b"x" * 10_000)
-    process = mocker.Mock(info={"cmdline": ["app"]}, pid=99999, parents=list)
-    mocker.patch("psutil.process_iter", return_value=[process])
+    mocker.patch("psutil.process_iter", return_value=[make_process(cmdline=["app"])])
     plugin = make_plugin(
         name="alpha",
         actions=(

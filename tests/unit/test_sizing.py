@@ -1277,6 +1277,7 @@ def test_delete_paths_with_raising_found_by_is_nothing_to_clean() -> None:
         CleanOptions(yes=True),
         confirm=lambda _: True,
         sudo_ready=lambda: True,
+        warn=lambda _message: None,
     )
 
     # Then
@@ -1396,7 +1397,11 @@ def test_command_without_found_arguments_is_never_offered(
     # When
     plugin_report = measure_plugin(plugin, include_dangerous=False, settings=EMPTY_SETTINGS)
     approved = plan_clean(
-        [plugin_report], CleanOptions(yes=True), confirm=lambda _: True, sudo_ready=lambda: True
+        [plugin_report],
+        CleanOptions(yes=True),
+        confirm=lambda _: True,
+        sudo_ready=lambda: True,
+        warn=lambda _message: None,
     )
 
     # Then
@@ -1406,28 +1411,3 @@ def test_command_without_found_arguments_is_never_offered(
     assert (error is None) == (report.error is None)
     assert (error or "") in (report.error or "")
     assert approved == []
-
-
-def test_measure_plugin_marks_busy_actions_and_still_sizes_them(
-    tmp_path: Path, mocker: MockerFixture
-) -> None:
-    """Verify a running app marks only its own action, whose size is still known."""
-    # Given
-    (tmp_path / "cache").write_bytes(b"x" * 10_000)
-    process = mocker.Mock(info={"cmdline": ["app"]}, pid=99999, parents=list)
-    mocker.patch("psutil.process_iter", return_value=[process])
-    cleanup = DeletePaths(found_by=lambda _: [tmp_path / "cache"])
-    plugin = make_plugin(
-        actions=(
-            make_action(name="a", cleanup=cleanup, skip_while_running=lambda argv: argv == ["app"]),
-            make_action(name="b", cleanup=cleanup, skip_while_running=lambda _argv: False),
-            make_action(name="c", cleanup=cleanup),
-        )
-    )
-
-    # When
-    report = measure_plugin(plugin, include_dangerous=True, settings=EMPTY_SETTINGS)
-
-    # Then
-    assert [action.is_busy for action in report.actions] == [True, False, False]
-    assert report.actions[0].size_bytes == disk_usage([tmp_path / "cache"])

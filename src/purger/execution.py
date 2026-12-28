@@ -66,9 +66,10 @@ def execute(
 ) -> Execution:
     """Run approved actions in plugin order, announcing each one before it runs.
 
-    A plugin or action whose tool is running when its turn comes is skipped, with
-    the actions it covers marked skipped. Ctrl-C stops the run: the action that was running is marked failed, since it
-    may have changed things before it stopped, and the rest are marked skipped.
+    A plugin or action whose tool is running when its turn comes is skipped, with the
+    actions it covers marked skipped. Ctrl-C stops the run: the action that was running
+    is marked failed, since it may have changed things before it stopped, and the rest
+    are marked skipped.
 
     Args:
         reports: All measured plugin reports, which set the run order.

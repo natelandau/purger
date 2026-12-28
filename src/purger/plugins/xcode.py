@@ -7,14 +7,18 @@ from purger.plugin import (
     DeletePaths,
     OperatingSystem,
     Plugin,
+    PluginSettings,
     RiskLevel,
     program_matching,
 )
 from purger.safety import macos_user_cache_folder
 
 
-def compiled_clang_modules() -> list[Path]:
+def compiled_clang_modules(_settings: PluginSettings) -> list[Path]:
     """List the compiled modules that Clang shares between builds outside Xcode's own folders.
+
+    Args:
+        _settings: Unused, since the plugin has no settings.
 
     Returns:
         list[Path]: Every entry of the shared module cache, or none on a system
@@ -39,7 +43,7 @@ PLUGIN = Plugin(
             name="module-cache",
             risk_level=RiskLevel.SAFE,
             description="Remove the compiled system modules that Clang and Swift share. The next build compiles them again.",
-            cleanup=DeletePaths(found_by=lambda _settings: compiled_clang_modules()),
+            cleanup=DeletePaths(found_by=compiled_clang_modules),
             skip_while_running=program_matching(
                 r"Xcode|xcodebuild|swiftc?|swift-(build|frontend|package|run|test)|clang(\+\+)?"
             ),
