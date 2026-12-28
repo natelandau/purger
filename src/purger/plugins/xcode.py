@@ -1,10 +1,32 @@
 """Plugin for Xcode build products and device support files."""
 
-from purger.plugin import Action, DeletePaths, OperatingSystem, Plugin, RiskLevel
+from pathlib import Path
+
+from purger.plugin import (
+    Action,
+    DeletePaths,
+    OperatingSystem,
+    Plugin,
+    RiskLevel,
+    program_matching,
+)
+from purger.safety import macos_user_cache_folder
+
+
+def compiled_clang_modules() -> list[Path]:
+    """List the compiled modules that Clang shares between builds outside Xcode's own folders.
+
+    Returns:
+        list[Path]: Every entry of the shared module cache, or none on a system
+            without a per-user cache folder.
+    """
+    cache = macos_user_cache_folder()
+    return [] if cache is None else sorted((cache / "clang" / "ModuleCache").glob("*"))
+
 
 PLUGIN = Plugin(
     name="xcode",
-    description="Xcode derived data, device support, and archives",
+    description="Xcode derived data, compiled modules, device support, and archives",
     operating_systems=(OperatingSystem.MACOS,),
     actions=(
         Action(
@@ -12,6 +34,15 @@ PLUGIN = Plugin(
             risk_level=RiskLevel.SAFE,
             description="Remove build products and indexes. Xcode rebuilds them on next build.",
             cleanup=DeletePaths("~/Library/Developer/Xcode/DerivedData/*"),
+        ),
+        Action(
+            name="module-cache",
+            risk_level=RiskLevel.SAFE,
+            description="Remove the compiled system modules that Clang and Swift share. The next build compiles them again.",
+            cleanup=DeletePaths(found_by=lambda _settings: compiled_clang_modules()),
+            skip_while_running=program_matching(
+                r"Xcode|xcodebuild|swiftc?|swift-(build|frontend|package|run|test)|clang(\+\+)?"
+            ),
         ),
         Action(
             name="device-support",
