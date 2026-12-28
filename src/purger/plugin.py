@@ -3,6 +3,7 @@
 import functools
 import glob
 import os
+import plistlib
 import re
 import traceback
 import types
@@ -12,6 +13,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from typing import TypeIs, cast
+from xml.parsers.expat import ExpatError
 
 _KEBAB_CASE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 _SNAKE_CASE = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)*")
@@ -677,25 +679,44 @@ def program_matching(
     return runs_program
 
 
-def app_is_running(bundle_name: str) -> Callable[[list[str]], bool]:
+def app_is_running(bundle_name: str, *, bundle_identifier: str) -> Callable[[list[str]], bool]:
     """Build a `skip_while_running` check that matches every process of one macOS app.
 
-    The bundle name decides, since two apps can ship a program with the same
-    name, and an app's helpers have names of their own.
+    The identifier decides, since people rename apps, and two apps can ship a
+    program with the same name. The name also counts, for an app whose
+    information file cannot be read, such as one that an update just replaced.
 
     Args:
         bundle_name: The app's name in Finder, without `.app`.
+        bundle_identifier: The app's `CFBundleIdentifier`.
 
     Returns:
         Callable[[list[str]], bool]: A check that receives a process argv.
     """
-    inside_bundle = f"/{bundle_name}.app/Contents/"
 
     def runs_app(cmdline: list[str]) -> bool:
         """Report whether the process runs a program inside the app's bundle."""
-        return bool(cmdline) and inside_bundle in cmdline[0]
+        # The first bundle in the path is the app. Its helpers are bundles inside it.
+        bundle, inside_bundle, _ = (cmdline[0] if cmdline else "").partition(".app/Contents/")
+        if not inside_bundle:
+            return False
+        return (
+            Path(bundle).name == bundle_name
+            or _bundle_identifier(Path(f"{bundle}.app")) == bundle_identifier
+        )
 
     return runs_app
+
+
+@functools.cache
+def _bundle_identifier(bundle: Path) -> str | None:
+    """Return the identifier of a macOS app, or None when its information file cannot be read."""
+    try:
+        with (bundle / "Contents" / "Info.plist").open("rb") as file:
+            info = plistlib.load(file)
+    except (OSError, ValueError, ExpatError):
+        return None
+    return info.get("CFBundleIdentifier") if isinstance(info, dict) else None
 
 
 def _argv_words(cmdline: list[str]) -> list[str]:

@@ -1,35 +1,47 @@
 """Plugin for the page caches of browsers built on Chromium."""
 
-from purger.plugin import Action, OperatingSystem, Plugin
-from purger.plugins._mac_apps import any_action_has_paths, app_cache_action
+from purger.plugins._mac_apps import MacApp, mac_apps_plugin
 
 
-def _browser_action(name: str, *, bundle_name: str, folder: str) -> Action:
-    """Build the action that cleans the cache of one browser, for all its profiles."""
-    return app_cache_action(
-        name,
+def _browser(action_name: str, *, bundle_name: str, bundle_identifier: str, folder: str) -> MacApp:
+    """Describe a browser by the folder that holds the caches of all its profiles."""
+    return MacApp(
+        action_name=action_name,
         bundle_name=bundle_name,
+        bundle_identifier=bundle_identifier,
         description=(
             f"Remove the page cache of {bundle_name}. Sign-ins, history, and profiles stay, "
             "and sites load slower on the first visit."
         ),
         # Profiles are in `~/Library/Application Support`, so this folder holds cache only.
-        globs=[f"~/Library/Caches/{folder}/*"],
+        cache_globs=(f"~/Library/Caches/{folder}/*",),
     )
 
 
-_ACTIONS = (
-    _browser_action("chrome", bundle_name="Google Chrome", folder="Google/Chrome"),
-    _browser_action("dia", bundle_name="Dia", folder="Dia"),
-    _browser_action("brave", bundle_name="Brave Browser", folder="BraveSoftware/Brave-Browser"),
-    _browser_action("vivaldi", bundle_name="Vivaldi", folder="Vivaldi"),
-)
-
-
-PLUGIN = Plugin(
-    name="browsers",
+PLUGIN = mac_apps_plugin(
+    "browsers",
     description="Page caches of Chrome, Dia, Brave, and Vivaldi",
-    operating_systems=(OperatingSystem.MACOS,),
-    skip_unless=any_action_has_paths(_ACTIONS),
-    actions=_ACTIONS,
+    apps=(
+        _browser(
+            "chrome",
+            bundle_name="Google Chrome",
+            bundle_identifier="com.google.Chrome",
+            folder="Google/Chrome",
+        ),
+        _browser(
+            "dia", bundle_name="Dia", bundle_identifier="company.thebrowser.dia", folder="Dia"
+        ),
+        _browser(
+            "brave",
+            bundle_name="Brave Browser",
+            bundle_identifier="com.brave.Browser",
+            folder="BraveSoftware/Brave-Browser",
+        ),
+        _browser(
+            "vivaldi",
+            bundle_name="Vivaldi",
+            bundle_identifier="com.vivaldi.Vivaldi",
+            folder="Vivaldi",
+        ),
+    ),
 )

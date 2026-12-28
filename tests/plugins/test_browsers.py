@@ -39,3 +39,21 @@ def test_browser_caches_leave_profiles(
     assert browsers.PLUGIN.skip_unless() is True
     assert action.skip_while_running is not None
     assert action.skip_while_running([f"/Applications/{bundle_name}.app/Contents/MacOS/x"])
+
+
+def test_browser_cache_on_another_disk_keeps_its_link(sandbox_home: Path, tmp_path: Path) -> None:
+    """Verify purger leaves a cache folder that the user replaced with a link."""
+    # Given
+    (tmp_path / "moved").mkdir()
+    cache = sandbox_home / "Library" / "Caches" / "Dia"
+    cache.mkdir(parents=True)
+    (cache / "User Data").symlink_to(tmp_path / "moved")
+    action = next(a for a in browsers.PLUGIN.actions if a.name == "dia")
+    assert browsers.PLUGIN.skip_unless is not None
+
+    # When
+    report = measure_action(action, settings=Config().settings_for(browsers.PLUGIN))
+
+    # Then
+    assert report.resolved_paths == []
+    assert browsers.PLUGIN.skip_unless() is False

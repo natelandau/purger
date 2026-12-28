@@ -1,5 +1,6 @@
 """Tests for the plugin data model."""
 
+import plistlib
 from collections.abc import Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -309,32 +310,63 @@ def test_program_matching_reads_a_path_with_spaces(
 
 
 @pytest.mark.parametrize(
-    ("bundle_name", "cmdline", "expected"),
+    ("program", "identifier", "expected"),
     [
+        ("Slack.app/Contents/Frameworks/Slack Helper.app/Contents/MacOS/x", None, True),
+        ("Renamed App.app/Contents/MacOS/Slack", "com.example.slack", True),
         (
-            "Slack",
-            ["/Applications/Slack.app/Contents/Frameworks/Slack Helper.app/x", "--type=gpu"],
+            "Renamed.app/Contents/Frameworks/x Helper.app/Contents/MacOS/x",
+            "com.example.slack",
             True,
         ),
-        ("Cursor", ["/Applications/Grok Build.app/Contents/MacOS/Cursor"], False),
-        ("Dia", ["/Applications/My Dia.app/Contents/MacOS/Dia"], False),
-        ("Cursor", ["/bin/ls", "/Applications/Cursor.app/Contents/MacOS"], False),
-        ("Cursor", [], False),
+        ("Other.app/Contents/MacOS/Slack", "com.example.other", False),
+        ("Other.app/Contents/MacOS/Slack", None, False),
+        ("My Slack.app/Contents/MacOS/Slack", "com.example.other", False),
+        ("bin/Slack", None, False),
     ],
     ids=[
-        "helper",
+        "helper-without-info",
+        "renamed",
+        "renamed-helper",
         "same-program-name",
+        "no-info",
         "longer-name",
-        "argument",
-        "none",
+        "not-an-app",
     ],
 )
-def test_app_is_running_matches_the_bundle(
-    bundle_name: str, cmdline: list[str], expected: bool
+def test_app_is_running_identifies_the_app(
+    program: str, identifier: str | None, expected: bool, tmp_path: Path
 ) -> None:
-    """Verify only a program inside the app's own bundle counts as the app."""
+    """Verify an app counts by its identifier or name, and its program name never decides."""
+    # Given
+    if identifier is not None:
+        contents = tmp_path / program.split("/", maxsplit=1)[0] / "Contents"
+        contents.mkdir(parents=True)
+        (contents / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": identifier}))
+    check = app_is_running("Slack", bundle_identifier="com.example.slack")
+
+    # When / Then
+    assert check([str(tmp_path / program), "--type=gpu"]) is expected
+
+
+@pytest.mark.parametrize("content", [b"", b"not a plist", b"<plist><dict>", plistlib.dumps(["x"])])
+def test_app_is_running_ignores_an_unreadable_info_file(content: bytes, tmp_path: Path) -> None:
+    """Verify a broken app elsewhere on the machine never makes this app look open."""
+    # Given
+    contents = tmp_path / "Broken.app" / "Contents"
+    contents.mkdir(parents=True)
+    (contents / "Info.plist").write_bytes(content)
+    check = app_is_running("Slack", bundle_identifier="com.example.slack")
+
+    # When / Then
+    assert check([str(contents / "MacOS" / "Slack")]) is False
+
+
+@pytest.mark.parametrize("cmdline", [[], ["/bin/ls", "/Applications/Slack.app/Contents/MacOS"]])
+def test_app_is_running_reads_only_the_program(cmdline: list[str]) -> None:
+    """Verify an app named in an argument does not count as running."""
     # Given / When / Then
-    assert app_is_running(bundle_name)(cmdline) is expected
+    assert app_is_running("Slack", bundle_identifier="com.example.slack")(cmdline) is False
 
 
 def test_size_of_directory_printed_by_rejects_empty_command() -> None:

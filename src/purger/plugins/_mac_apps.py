@@ -1,47 +1,78 @@
 """Shared parts of the plugins that clean the caches of macOS apps."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
 
-from purger.plugin import Action, DeletePaths, RiskLevel, app_is_running
-from purger.sizing import any_path_exists
+from purger.plugin import (
+    Action,
+    DeletePaths,
+    OperatingSystem,
+    Plugin,
+    RiskLevel,
+    app_is_running,
+)
+from purger.sizing import expand_paths
 
 
-def app_cache_action(
-    name: str, *, bundle_name: str, description: str, globs: Sequence[str]
-) -> Action:
-    """Build the action that cleans one app's cache while the app is closed.
+@dataclass(frozen=True, kw_only=True)
+class MacApp:
+    """One macOS app whose cache a plugin cleans while the app is closed.
 
-    Args:
-        name: The action name.
+    Attributes:
+        action_name: The name of the action that cleans the app.
         bundle_name: The app's name in Finder, without `.app`.
+        bundle_identifier: The app's `CFBundleIdentifier`.
         description: What the action removes, and what that costs.
-        globs: Patterns that match only cache files.
-
-    Returns:
-        Action: A safe action that purger skips while the app runs.
+        cache_globs: Patterns that match only cache files.
     """
-    return Action(
-        name=name,
-        risk_level=RiskLevel.SAFE,
-        description=description,
-        cleanup=DeletePaths(*globs),
-        skip_while_running=app_is_running(bundle_name),
-    )
+
+    action_name: str
+    bundle_name: str
+    bundle_identifier: str
+    description: str
+    cache_globs: tuple[str, ...]
+
+    def cache_paths(self) -> list[Path]:
+        """List the app's caches, leaving out links that move a cache to another disk.
+
+        Returns:
+            list[Path]: The files and folders to delete.
+        """
+        return [path for path in expand_paths(self.cache_globs) if not path.is_symlink()]
+
+    def action(self) -> Action:
+        """Build the action that cleans this app.
+
+        Returns:
+            Action: A safe action that purger skips while the app runs.
+        """
+        return Action(
+            name=self.action_name,
+            risk_level=RiskLevel.SAFE,
+            description=self.description,
+            cleanup=DeletePaths(found_by=lambda _settings: self.cache_paths()),
+            skip_while_running=app_is_running(
+                self.bundle_name, bundle_identifier=self.bundle_identifier
+            ),
+        )
 
 
-def any_action_has_paths(actions: Sequence[Action]) -> Callable[[], bool]:
-    """Build a cheap `skip_unless` check that passes when an action has something to delete.
+def mac_apps_plugin(name: str, *, description: str, apps: Sequence[MacApp]) -> Plugin:
+    """Build a macOS plugin with one action for each app.
 
     Args:
-        actions: Actions that delete the paths their glob patterns match.
+        name: The plugin name.
+        description: What the plugin cleans.
+        apps: The apps, in the order that purger shows them.
 
     Returns:
-        Callable[[], bool]: A check that returns True when a pattern matches a path.
+        Plugin: A plugin that applies when at least one app has a cache.
     """
-    globs = [
-        glob
-        for action in actions
-        if isinstance(action.cleanup, DeletePaths)
-        for glob in action.cleanup.globs
-    ]
-    return lambda: any_path_exists(globs)
+    return Plugin(
+        name=name,
+        description=description,
+        operating_systems=(OperatingSystem.MACOS,),
+        skip_unless=lambda: any(app.cache_paths() for app in apps),
+        actions=tuple(app.action() for app in apps),
+    )
