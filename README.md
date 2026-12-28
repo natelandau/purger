@@ -24,7 +24,7 @@ purger runs on macOS and Linux. Each supported tool is a plugin, and each plugin
 - `flatpak` (Linux): runtimes and extensions that no app uses, in your user installation and, with sudo, the system installation.
 - `go` (macOS, Linux): the build cache and the module download cache.
 - `macports` (macOS): build files, source archives, and inactive ports. Both actions run with sudo.
-- `maestro` (macOS, Linux): logs, screenshots, and local recordings of past `maestro test` runs. Skipped while Maestro runs.
+- `maestro` (macOS, Linux): logs, screenshots, and local recordings of past `maestro test` runs, and the test results and crash reports that runs on iOS leave in temp folders. Skipped while Maestro runs.
 - `mise` (macOS, Linux): stale cache files and unused tool versions, or the entire cache with `--dangerous`.
 - `npm` (macOS, Linux): unneeded cache data and the npx cache, or the entire cache with `--dangerous`.
 - `pacman` (Linux): cached package versions beyond the newest 3, and every cached version of uninstalled packages. Needs `paccache` from pacman-contrib, and runs with sudo.
@@ -43,10 +43,10 @@ purger runs on macOS and Linux. Each supported tool is a plugin, and each plugin
 - `thumbnails` (Linux): the desktop file thumbnail cache.
 - `trash` (macOS, Linux): everything in the Trash in your home folder. On macOS, the terminal needs Full Disk Access.
 - `uv` (macOS, Linux): unused cache entries, or the entire cache with `--dangerous`.
-- `xcode` (macOS): build products, device debug symbols, and app archives.
+- `xcode` (macOS): build products, compiled system modules, device debug symbols, and app archives. The compiled modules are skipped while Xcode, a build, or a debugger runs.
 - `yarn` (macOS, Linux): the global package cache of Yarn 1, even when yarn is no longer installed. purger does not clean the cache of later Yarn versions, because projects load packages from it.
 
-purger skips a plugin when its tool is not installed, is not running, is running a command that could use the files a cleanup removes, or does not apply to your platform. Pass `-v` to list the skipped plugins and the reason for each. Run `purger clean --dry-run` to see the actions that would run, with their risk tiers.
+purger skips a plugin when its tool is not installed, is not running, is running a command that could use the files a cleanup removes, or does not apply to your platform. Some cleanups cannot run while an app is open. purger then skips only that cleanup and prints a warning. To run it, close the app and run purger again. Pass `-v` to list the skipped plugins and the reason for each. Run `purger clean --dry-run` to see the actions that would run, with their risk tiers.
 
 ## Install
 

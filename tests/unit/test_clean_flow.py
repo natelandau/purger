@@ -13,9 +13,10 @@ from purger.plugin import (
     RunCommand,
     SizeOfPaths,
 )
+from purger.registry import busy_warning
 from purger.reports import ActionReport, PluginReport, Status
 from purger.sizing import measure_action
-from tests.conftest import EMPTY_SETTINGS, make_action, make_plugin
+from tests.conftest import EMPTY_SETTINGS, make_action, make_plugin, make_process
 
 
 class FakeConfirm:
@@ -64,7 +65,13 @@ def _run(
     **opts: bool,
 ) -> tuple[list[ActionReport], FakeConfirm]:
     confirm = confirm or FakeConfirm()
-    approved = plan_clean(reports, CleanOptions(**opts), confirm=confirm, sudo_ready=lambda: sudo)
+    approved = plan_clean(
+        reports,
+        CleanOptions(**opts),
+        confirm=confirm,
+        sudo_ready=lambda: sudo,
+        warn=lambda _message: None,
+    )
     return approved, confirm
 
 
@@ -152,6 +159,7 @@ def test_plan_clean_sudo_ready_called_at_most_once(mocker: MockerFixture) -> Non
         CleanOptions(yes=True, interactive=False),
         confirm=FakeConfirm(),
         sudo_ready=sudo_ready,
+        warn=lambda _message: None,
     )
 
     # Then called once
@@ -170,6 +178,7 @@ def test_plan_clean_sudo_not_checked_without_need(mocker: MockerFixture) -> None
         CleanOptions(yes=True, interactive=False),
         confirm=FakeConfirm(),
         sudo_ready=sudo_ready,
+        warn=lambda _message: None,
     )
 
     # Then never called
@@ -397,6 +406,7 @@ def test_plan_clean_interactive_safe_sudo_never_probes_sudo(mocker: MockerFixtur
         CleanOptions(interactive=True),
         confirm=FakeConfirm([True]),
         sudo_ready=sudo_ready,
+        warn=lambda _message: None,
     )
 
     # Then it is approved and sudo is never probed
@@ -496,3 +506,71 @@ def test_risky_prompt_names_what_a_found_command_covers(tmp_path: Path) -> None:
 
     # Then
     assert "iPad, iPhone" in prompt
+
+
+def _app_runs(argv: list[str]) -> bool:
+    return argv == ["app"]
+
+
+def test_plan_clean_skips_busy_action(mocker: MockerFixture) -> None:
+    """Verify an action whose app runs is skipped without a prompt, and its sibling is offered."""
+    # Given
+    mocker.patch("psutil.process_iter", return_value=[make_process(cmdline=["app"])])
+    rep = _report(
+        a=(RiskLevel.CAUTION, {"action": {"skip_while_running": _app_runs}}),
+        b=(RiskLevel.CAUTION, {}),
+    )
+    confirm = FakeConfirm([True])
+    warnings: list[str] = []
+
+    # When
+    approved = plan_clean(
+        [rep],
+        CleanOptions(interactive=True),
+        confirm=confirm,
+        sudo_ready=lambda: False,
+        warn=warnings.append,
+    )
+
+    # Then
+    assert approved == [rep.actions[1]]
+    assert (rep.actions[0].status, rep.actions[0].error) == (Status.SKIPPED, "busy")
+    assert confirm.prompts == [risky_prompt("p", rep.actions[1])]
+    assert warnings == [busy_warning("p/a")]
+
+
+@pytest.mark.parametrize(
+    ("risk_level", "size", "total_size", "expected"),
+    [
+        (RiskLevel.DANGEROUS, 10, 100, Status.DECLINED),
+        (RiskLevel.SAFE, 0, 100, Status.NOTHING_TO_CLEAN),
+        (RiskLevel.SAFE, None, 0, Status.NOTHING_TO_CLEAN),
+    ],
+    ids=["not-allowed", "empty", "unknown-size-in-empty-plugin"],
+)
+def test_plan_clean_busy_never_hides_a_simpler_reason(
+    risk_level: RiskLevel,
+    size: int | None,
+    total_size: int,
+    expected: Status,
+    mocker: MockerFixture,
+) -> None:
+    """Verify an action that would not run anyway keeps that outcome and gets no warning."""
+    # Given
+    mocker.patch("psutil.process_iter", return_value=[make_process(cmdline=["app"])])
+    action: _Extra = {"size": size, "action": {"skip_while_running": _app_runs}}
+    rep = _report(total_size=total_size, a=(risk_level, action))
+    warnings: list[str] = []
+
+    # When
+    plan_clean(
+        [rep],
+        CleanOptions(yes=True),
+        confirm=FakeConfirm(),
+        sudo_ready=lambda: False,
+        warn=warnings.append,
+    )
+
+    # Then
+    assert (rep.actions[0].status, rep.actions[0].error) == (expected, None)
+    assert warnings == []

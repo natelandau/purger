@@ -47,6 +47,11 @@ class ActionReport:
     unsafe_reason: str | None = None
     found_arguments: tuple[str, ...] = ()
 
+    def skip_as_busy(self) -> None:
+        """Record that the action does not run because its tool could be using the files."""
+        self.status = Status.SKIPPED
+        self.error = "busy"
+
     @property
     def command_argv(self) -> tuple[str, ...] | None:
         """Return the whole command to run, or None when there is none to run.

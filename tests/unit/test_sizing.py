@@ -1277,6 +1277,7 @@ def test_delete_paths_with_raising_found_by_is_nothing_to_clean() -> None:
         CleanOptions(yes=True),
         confirm=lambda _: True,
         sudo_ready=lambda: True,
+        warn=lambda _message: None,
     )
 
     # Then
@@ -1396,7 +1397,11 @@ def test_command_without_found_arguments_is_never_offered(
     # When
     plugin_report = measure_plugin(plugin, include_dangerous=False, settings=EMPTY_SETTINGS)
     approved = plan_clean(
-        [plugin_report], CleanOptions(yes=True), confirm=lambda _: True, sudo_ready=lambda: True
+        [plugin_report],
+        CleanOptions(yes=True),
+        confirm=lambda _: True,
+        sudo_ready=lambda: True,
+        warn=lambda _message: None,
     )
 
     # Then

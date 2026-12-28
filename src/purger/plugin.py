@@ -683,9 +683,17 @@ def _argv_words(cmdline: list[str]) -> list[str]:
     A program that sets its title, as npm does, leaves the whole command line
     in the first argument, followed only by empty ones.
     """
-    if cmdline and not any(cmdline[1:]):
+    if cmdline and not any(cmdline[1:]) and not _is_program_path(cmdline[0]):
         return cmdline[0].split()
     return cmdline
+
+
+def _is_program_path(argument: str) -> bool:
+    """Report whether an argument is the path of a program, which can hold spaces."""
+    try:
+        return argument.startswith("/") and Path(argument).is_file()
+    except OSError:
+        return False
 
 
 PathSizes = Mapping[Path, int]
@@ -703,7 +711,8 @@ class Action:
     it has no `size`. Set `adds_to_plugin_total_size` when the plugin's
     `total_size` does not measure this action's data. Set `explain_failure` to
     turn a failed command's stderr into a hint, and `size_breakdown` to split
-    the size into rows for `-v` and JSON.
+    the size into rows for `-v` and JSON. Set `skip_while_running` when only
+    this action cannot run while an app is open; the plugin's other actions still run.
 
     Raises:
         ValueError: If the name is not kebab-case, the description is blank,
@@ -719,6 +728,7 @@ class Action:
     adds_to_plugin_total_size: bool = False
     explain_failure: Callable[[str], str | None] | None = None
     size_breakdown: SizeBreakdownFunction | None = None
+    skip_while_running: Callable[[list[str]], bool] | None = None
 
     def __post_init__(self) -> None:
         """Reject a bad name, a blank description, and combinations that cannot work, naming the fix."""

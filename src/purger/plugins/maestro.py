@@ -1,5 +1,7 @@
 """Plugin for the per-run test output Maestro keeps for every `maestro test`."""
 
+from pathlib import Path
+
 from purger.plugin import (
     Action,
     DeletePaths,
@@ -7,6 +9,7 @@ from purger.plugin import (
     RiskLevel,
     directory_from_environment,
 )
+from purger.safety import macos_user_temp_folder
 from purger.sizing import any_path_exists
 
 # The JVM main class the maestro launcher runs, for test runs, studio, and mcp alike.
@@ -41,19 +44,29 @@ def command_runs_maestro(cmdline: list[str]) -> bool:
     return MAESTRO_MAIN_CLASS in cmdline
 
 
-def maestro_has_test_output() -> bool:
-    """Report whether there is run output to clean.
+def maestro_temp_folders() -> list[Path]:
+    """List the Xcode build folders that Maestro leaves in the per-user temp folder of macOS.
 
     Returns:
-        bool: True when an output folder exists.
+        list[Path]: The folders, or none on a system without a per-user temp folder.
     """
-    return any_path_exists(MAESTRO_TEST_OUTPUT_GLOBS)
+    temp = macos_user_temp_folder()
+    return [] if temp is None else sorted(temp.glob("maestro_xctestrunner_xcodebuild_output*"))
+
+
+def maestro_has_files_to_clean() -> bool:
+    """Report whether a past run left output or temp folders.
+
+    Returns:
+        bool: True when at least one exists.
+    """
+    return any_path_exists(MAESTRO_TEST_OUTPUT_GLOBS) or bool(maestro_temp_folders())
 
 
 PLUGIN = Plugin(
     name="maestro",
-    description="Maestro test run logs, screenshots, and local recordings",
-    skip_unless=maestro_has_test_output,
+    description="Maestro test run logs, screenshots, local recordings, and temp folders",
+    skip_unless=maestro_has_files_to_clean,
     skip_while_running=command_runs_maestro,
     actions=(
         Action(
@@ -64,6 +77,15 @@ PLUGIN = Plugin(
                 "They cannot be recovered."
             ),
             cleanup=DeletePaths(*MAESTRO_TEST_OUTPUT_GLOBS),
+        ),
+        Action(
+            name="temp",
+            risk_level=RiskLevel.CAUTION,
+            description=(
+                "Remove the temp folders of past Maestro runs on iOS, which hold test results "
+                "and crash reports. They cannot be recovered."
+            ),
+            cleanup=DeletePaths(found_by=lambda _settings: maestro_temp_folders()),
         ),
     ),
 )

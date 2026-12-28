@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from nclutils.strings import human_size
 
 from purger.plugin import RiskLevel
+from purger.registry import ProcessTable, busy_warning, is_busy
 from purger.reports import ActionReport, PluginReport, Status, sum_known
 
 
@@ -82,6 +83,7 @@ def plan_clean(
     *,
     confirm: Callable[[str], bool],
     sudo_ready: Callable[[], bool],
+    warn: Callable[[str], None],
 ) -> list[ActionReport]:
     """Decide which actions run and set a status on every other action.
 
@@ -93,11 +95,13 @@ def plan_clean(
         opts: User flags.
         confirm: Ask a yes/no question. It may raise KeyboardInterrupt to stop the run.
         sudo_ready: Report whether sudo can run without a prompt.
+        warn: Tell the user, before any question, that an action is skipped
+            because its tool is running.
 
     Returns:
         list[ActionReport]: Approved actions in plugin order; their status stays None.
     """
-    candidates = _filter_candidates(reports=reports, opts=opts)
+    candidates = _filter_candidates(reports=reports, opts=opts, warn=warn)
 
     if opts.dry_run:
         for entry in candidates:
@@ -165,9 +169,12 @@ def _nothing_to_clean(action_report: ActionReport, plugin_report: PluginReport) 
     return plugin_report.total_size_bytes == 0
 
 
-def _filter_candidates(reports: list[PluginReport], opts: CleanOptions) -> list[_Entry]:
+def _filter_candidates(
+    reports: list[PluginReport], opts: CleanOptions, *, warn: Callable[[str], None]
+) -> list[_Entry]:
     """Mark undeliverable actions and return the ones still up for approval."""
     candidates: list[_Entry] = []
+    processes = ProcessTable()
     for plugin_report in reports:
         for action_report in plugin_report.actions:
             if action_report.action.risk_level is RiskLevel.DANGEROUS and not opts.dangerous:
@@ -177,6 +184,9 @@ def _filter_candidates(reports: list[PluginReport], opts: CleanOptions) -> list[
                 action_report.error = action_report.unsafe_reason
             elif _nothing_to_clean(action_report=action_report, plugin_report=plugin_report):
                 action_report.status = Status.NOTHING_TO_CLEAN
+            elif is_busy(action_report.action, processes=processes):
+                warn(busy_warning(f"{plugin_report.plugin.name}/{action_report.action.name}"))
+                action_report.skip_as_busy()
             else:
                 candidates.append(
                     _Entry(plugin_name=plugin_report.plugin.name, report=action_report)

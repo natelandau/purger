@@ -29,7 +29,7 @@ from purger.plugin import (
     once_per_run,
 )
 from purger.reports import ActionReport, PluginReport, SkipReason, Status
-from tests.conftest import EMPTY_SETTINGS, make_action, make_plugin, table_row
+from tests.conftest import EMPTY_SETTINGS, make_action, make_plugin, make_process, table_row
 
 _SIZE = 100
 
@@ -1408,3 +1408,64 @@ def test_clean_json_reports_an_unsafe_cache_folder(
     assert "'rel'" in action["error"]
     assert "alpha/prune" in captured.err
     assert "sudo" not in captured.err
+
+
+def test_clean_json_skips_a_cleanup_whose_app_is_open(
+    tmp_path: Path, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Verify an open app skips its own cleanup with a warning, and the plugin's others run."""
+    # Given
+    folders = {name: tmp_path / name for name in ("open", "closed")}
+    for folder in folders.values():
+        folder.mkdir()
+        (folder / "data").write_bytes(b"x" * 10_000)
+    mocker.patch("psutil.process_iter", return_value=[make_process(cmdline=["app"])])
+    plugin = make_plugin(
+        name="alpha",
+        actions=(
+            make_action(
+                name="open",
+                cleanup=DeletePaths(found_by=lambda _: [folders["open"]]),
+                skip_while_running=lambda argv: argv == ["app"],
+            ),
+            make_action(name="closed", cleanup=DeletePaths(found_by=lambda _: [folders["closed"]])),
+        ),
+    )
+    mocker.patch("purger.cli.discover_plugins", autospec=True, return_value={"alpha": plugin})
+    run_action = mocker.patch("purger.execution.run_action", autospec=True, side_effect=_mark_done)
+
+    # When
+    code = _run("clean", "--json", "--yes")
+
+    # Then
+    captured = capsys.readouterr()
+    actions = json.loads(captured.out)["plugins"][0]["actions"]
+    assert code == ExitCode.OK
+    assert [(a["name"], a["status"], a["error"]) for a in actions] == [
+        ("open", "skipped", "busy"),
+        ("closed", "done", None),
+    ]
+    assert [c.args[0].action.name for c in run_action.call_args_list] == ["closed"]
+    assert captured.err.count("alpha/open") == 1
+
+
+def test_clean_dry_run_with_only_a_skipped_cleanup_does_not_claim_nothing_is_left(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Verify a dry run whose only cleanup is held back never says that nothing needs cleaning."""
+    # Given
+    mocker.patch("psutil.process_iter", return_value=[make_process(cmdline=["app"])])
+    plugin = make_plugin(
+        name="alpha",
+        actions=(make_action(name="open", skip_while_running=lambda argv: argv == ["app"]),),
+    )
+    mocker.patch("purger.cli.discover_plugins", autospec=True, return_value={"alpha": plugin})
+
+    # When
+    code = _run("clean", "--dry-run")
+
+    # Then
+    captured = capsys.readouterr()
+    assert code == ExitCode.OK
+    assert "alpha/open" in captured.out + captured.err
+    assert cli.NOTHING_TO_CLEAN not in captured.out + captured.err

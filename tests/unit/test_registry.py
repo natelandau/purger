@@ -7,7 +7,6 @@ import textwrap
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import ModuleType
-from unittest.mock import Mock
 
 import psutil
 import pytest
@@ -32,7 +31,7 @@ from purger.registry import (
     skip_reason,
 )
 from purger.reports import SkippedPlugin, SkipReason
-from tests.conftest import make_plugin
+from tests.conftest import make_action, make_plugin, make_process
 
 _OWN_PID = 4242
 
@@ -321,12 +320,6 @@ def test_discover_plugins_default_returns_independent_copies() -> None:
     assert second is not first
 
 
-def _process(mocker: MockerFixture, *, cmdline: list[str] | None, parent_pids: list[int]) -> Mock:
-    """Build a fake psutil process with an argv and a chain of parent pids."""
-    parents = [mocker.Mock(pid=pid) for pid in parent_pids]
-    return mocker.Mock(info={"cmdline": cmdline}, pid=99999, parents=lambda: parents)
-
-
 def _is_tool(argv: list[str]) -> bool:
     return argv[0] == "tool"
 
@@ -351,7 +344,7 @@ def test_skip_reason_skip_while_running(
     """Verify a running tool skips the plugin, but purger's own subprocesses never count."""
     # Given
     mocker.patch("purger.registry.psutil.Process", return_value=mocker.Mock(pid=_OWN_PID))
-    process = _process(mocker, cmdline=cmdline, parent_pids=parent_pids)
+    process = make_process(cmdline=cmdline, parent_pids=parent_pids)
     mocker.patch("purger.registry.psutil.process_iter", return_value=[process])
 
     # When
@@ -414,7 +407,7 @@ def test_process_table_scans_once_for_many_plugins(mocker: MockerFixture) -> Non
     # Given
     process_iter = mocker.patch(
         "purger.registry.psutil.process_iter",
-        return_value=[_process(mocker, cmdline=["other"], parent_pids=[1])],
+        return_value=[make_process(cmdline=["other"], parent_pids=[1])],
     )
     table = ProcessTable()
     plugins = [make_plugin(name=name, skip_while_running=_is_tool) for name in ("a", "b", "c")]
@@ -435,15 +428,16 @@ def test_process_table_scans_once_for_many_plugins(mocker: MockerFixture) -> Non
 def test_is_busy(
     skip_while_running: Callable[[list[str]], bool] | None, expected: bool, mocker: MockerFixture
 ) -> None:
-    """Verify is_busy reports a running tool, and plugins without a check are never busy."""
+    """Verify a plugin or action is busy while its tool runs, and never without a check."""
     # Given
     mocker.patch(
         "purger.registry.psutil.process_iter",
-        return_value=[_process(mocker, cmdline=["tool"], parent_pids=[1])],
+        return_value=[make_process(cmdline=["tool"], parent_pids=[1])],
     )
 
     # When / Then
     assert is_busy(make_plugin(skip_while_running=skip_while_running)) is expected
+    assert is_busy(make_action(skip_while_running=skip_while_running)) is expected
 
 
 def test_is_busy_scan_fails(mocker: MockerFixture) -> None:
