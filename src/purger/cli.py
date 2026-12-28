@@ -72,6 +72,9 @@ _ROOT_MESSAGE = (
     "it asks for sudo only for the actions that need it."
 )
 
+NOTHING_TO_CLEAN = "Nothing to clean."
+NOTHING_ELSE_TO_CLEAN = "Nothing else to clean."
+
 # Verbosity given before the command name (`purger -v clean`), added to the command's own.
 _GLOBAL_VERBOSITY: ContextVar[int] = ContextVar("purger_global_verbosity", default=0)
 
@@ -361,7 +364,8 @@ def _warn_not_run(reports: list[PluginReport]) -> None:
 def _print_plan(reports: list[PluginReport]) -> None:
     planned = [(label, r) for label, r in _labeled(reports) if r.status is Status.PLANNED]
     if not planned:
-        pp.info("Nothing to clean.")
+        skipped = any(r.status is Status.SKIPPED for _, r in _labeled(reports))
+        pp.info(NOTHING_ELSE_TO_CLEAN if skipped else NOTHING_TO_CLEAN)
         return
     for label, report in planned:
         pp.dryrun(f"{label} ({report.action.risk_level.value}): {action_summary(report)}")

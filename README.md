@@ -46,7 +46,7 @@ purger runs on macOS and Linux. Each supported tool is a plugin, and each plugin
 - `xcode` (macOS): build products, compiled system modules, device debug symbols, and app archives. The compiled modules are skipped while Xcode, a build, or a debugger runs.
 - `yarn` (macOS, Linux): the global package cache of Yarn 1, even when yarn is no longer installed. purger does not clean the cache of later Yarn versions, because projects load packages from it.
 
-purger skips a plugin when its tool is not installed, is not running, is running a command that could use the files a cleanup removes, or does not apply to your platform. Some cleanups wait for an app to close. While that app runs, purger skips only that cleanup and prints a warning. Pass `-v` to list the skipped plugins and the reason for each. Run `purger clean --dry-run` to see the actions that would run, with their risk tiers.
+purger skips a plugin when its tool is not installed, is not running, is running a command that could use the files a cleanup removes, or does not apply to your platform. Some cleanups cannot run while an app is open. purger then skips only that cleanup and prints a warning. To run it, close the app and run purger again. Pass `-v` to list the skipped plugins and the reason for each. Run `purger clean --dry-run` to see the actions that would run, with their risk tiers.
 
 ## Install
 

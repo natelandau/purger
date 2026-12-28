@@ -6,9 +6,11 @@ from purger.plugin import (
     Action,
     DeletePaths,
     OperatingSystem,
+    PathSizes,
     Plugin,
     PluginSettings,
     RiskLevel,
+    SizeBreakdownRow,
     program_matching,
 )
 from purger.safety import macos_user_cache_folder
@@ -28,6 +30,21 @@ def compiled_clang_modules(_settings: PluginSettings) -> list[Path]:
     return [] if cache is None else sorted((cache / "clang" / "ModuleCache").glob("*"))
 
 
+def one_row_for_all_modules(sizes: PathSizes, _settings: PluginSettings) -> list[SizeBreakdownRow]:
+    """Show the module cache as one row, since its hundreds of entries have coded names.
+
+    Args:
+        sizes: The size of each entry.
+        _settings: Unused, since the plugin has no settings.
+
+    Returns:
+        list[SizeBreakdownRow]: One row with the whole size, or none for an empty cache.
+    """
+    if not sizes:
+        return []
+    return [SizeBreakdownRow(label="Compiled modules", size_bytes=sum(sizes.values()))]
+
+
 PLUGIN = Plugin(
     name="xcode",
     description="Xcode derived data, compiled modules, device support, and archives",
@@ -45,9 +62,12 @@ PLUGIN = Plugin(
             description="Remove the compiled system modules that Clang and Swift share. The next build compiles them again.",
             cleanup=DeletePaths(found_by=compiled_clang_modules),
             skip_while_running=program_matching(
-                r"Xcode|xcodebuild|swiftc?|swift-(build|driver|frontend|package|run|test)"
-                r"|clang(\+\+)?|lldb(-dap)?"
+                r"Xcode|xcodebuild|swiftc?|lldb(-dap)?|clang(\+\+)?(-\d+)?"
+                r"|swift-(api-digester|build|build-tool|driver|frontend|package|run"
+                r"|symbolgraph-extract|test)",
+                ignoring_subcommands={"format"},
             ),
+            size_breakdown=one_row_for_all_modules,
         ),
         Action(
             name="device-support",

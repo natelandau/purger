@@ -1447,3 +1447,25 @@ def test_clean_json_skips_a_cleanup_whose_app_is_open(
     ]
     assert [c.args[0].action.name for c in run_action.call_args_list] == ["closed"]
     assert captured.err.count("alpha/open") == 1
+
+
+def test_clean_dry_run_with_only_a_skipped_cleanup_does_not_claim_nothing_is_left(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Verify a dry run whose only cleanup is held back never says that nothing needs cleaning."""
+    # Given
+    mocker.patch("psutil.process_iter", return_value=[make_process(cmdline=["app"])])
+    plugin = make_plugin(
+        name="alpha",
+        actions=(make_action(name="open", skip_while_running=lambda argv: argv == ["app"]),),
+    )
+    mocker.patch("purger.cli.discover_plugins", autospec=True, return_value={"alpha": plugin})
+
+    # When
+    code = _run("clean", "--dry-run")
+
+    # Then
+    captured = capsys.readouterr()
+    assert code == ExitCode.OK
+    assert "alpha/open" in captured.out + captured.err
+    assert cli.NOTHING_TO_CLEAN not in captured.out + captured.err

@@ -287,6 +287,26 @@ def test_program_matching_ignores_listed_subcommands() -> None:
     assert matches(["cargo", "build"]) is False
 
 
+@pytest.mark.parametrize(
+    ("executable", "expected"),
+    [
+        ("My Big Disk/Xcode.app/Contents/MacOS/Xcode", True),
+        ("Xcode 26.app/Contents/Developer/Simulator", False),
+    ],
+)
+def test_program_matching_reads_a_path_with_spaces(
+    executable: str, expected: bool, tmp_path: Path
+) -> None:
+    """Verify an app started without arguments matches by its own name, whatever its folder is."""
+    # Given
+    path = tmp_path / executable
+    path.parent.mkdir(parents=True)
+    path.touch()
+
+    # When / Then
+    assert program_matching("Xcode")([str(path)]) is expected
+
+
 def test_size_of_directory_printed_by_rejects_empty_command() -> None:
     """Verify SizeOfDirectoryPrintedBy needs a command."""
     # Given / When / Then

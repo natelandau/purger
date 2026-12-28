@@ -152,7 +152,7 @@ The same document as `purger info --json`, plus `total_freed_bytes` at the top
 level, `freed_bytes` on each plugin, and `status` and `error` on each action.
 `status` is one of: {_STATUS_VALUES}. `declined` means no one approved it.
 `skipped` means it never started (for example sudo needs a password, the tool
-started running, its cache folder is not safe to clean, or Ctrl-C stopped the
+is running, its cache folder is not safe to clean, or Ctrl-C stopped the
 run first). A skip because the tool is running has `error` set to `busy`, and a
 skip because of the cache folder has the reason in `error`. `failed` includes an
 action stopped by Ctrl-C, with `error` set to `interrupted`. `planned` appears
