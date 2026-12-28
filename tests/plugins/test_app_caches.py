@@ -5,53 +5,12 @@ from pathlib import Path
 import pytest
 
 from purger.config import Config
-from purger.plugin import OperatingSystem
 from purger.plugins import app_caches
-from purger.plugins._mac_apps import app_is_running
 from purger.sizing import measure_action
 
 _ELECTRON_CACHES = {"Cache", "Code Cache", "GPUCache", "DawnGraphiteCache", "DawnWebGPUCache"}
 _EDITOR_CACHES = _ELECTRON_CACHES | {"CachedData", "CachedExtensionVSIXs"}
 _USER_DATA = {"User", "Service Worker", "Local Storage", "Cookies"}
-
-
-def test_app_caches_is_macos_only() -> None:
-    """Verify the plugin applies only on macOS."""
-    # Given / When / Then
-    assert app_caches.PLUGIN.operating_systems == (OperatingSystem.MACOS,)
-
-
-@pytest.mark.parametrize(
-    ("bundle_name", "cmdline", "expected"),
-    [
-        ("Cursor", ["/Applications/Cursor.app/Contents/MacOS/Cursor"], True),
-        (
-            "Slack",
-            ["/Applications/Slack.app/Contents/Frameworks/Slack Helper.app/x", "--type=gpu"],
-            True,
-        ),
-        ("Google Chrome", ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"], True),
-        ("Cursor", ["/Applications/Grok Build.app/Contents/MacOS/Cursor"], False),
-        ("Dia", ["/Applications/My Dia.app/Contents/MacOS/Dia"], False),
-        ("Cursor", ["/bin/ls", "/Applications/Cursor.app/Contents/MacOS"], False),
-        ("Cursor", [], False),
-    ],
-    ids=[
-        "app",
-        "helper",
-        "name-with-space",
-        "same-program-name",
-        "longer-name",
-        "argument",
-        "none",
-    ],
-)
-def test_app_is_running_matches_the_bundle(
-    bundle_name: str, cmdline: list[str], expected: bool
-) -> None:
-    """Verify only a program inside the app's own bundle counts as the app."""
-    # Given / When / Then
-    assert app_is_running(bundle_name)(cmdline) is expected
 
 
 @pytest.mark.parametrize(

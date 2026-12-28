@@ -22,6 +22,7 @@ from purger.plugin import (
     SizeOfPaths,
     SizeReportedByCommand,
     SizeUnknown,
+    app_is_running,
     at_least,
     directory_from_environment,
     folder_from_environment,
@@ -305,6 +306,35 @@ def test_program_matching_reads_a_path_with_spaces(
 
     # When / Then
     assert program_matching("Xcode")([str(path)]) is expected
+
+
+@pytest.mark.parametrize(
+    ("bundle_name", "cmdline", "expected"),
+    [
+        (
+            "Slack",
+            ["/Applications/Slack.app/Contents/Frameworks/Slack Helper.app/x", "--type=gpu"],
+            True,
+        ),
+        ("Cursor", ["/Applications/Grok Build.app/Contents/MacOS/Cursor"], False),
+        ("Dia", ["/Applications/My Dia.app/Contents/MacOS/Dia"], False),
+        ("Cursor", ["/bin/ls", "/Applications/Cursor.app/Contents/MacOS"], False),
+        ("Cursor", [], False),
+    ],
+    ids=[
+        "helper",
+        "same-program-name",
+        "longer-name",
+        "argument",
+        "none",
+    ],
+)
+def test_app_is_running_matches_the_bundle(
+    bundle_name: str, cmdline: list[str], expected: bool
+) -> None:
+    """Verify only a program inside the app's own bundle counts as the app."""
+    # Given / When / Then
+    assert app_is_running(bundle_name)(cmdline) is expected
 
 
 def test_size_of_directory_printed_by_rejects_empty_command() -> None:

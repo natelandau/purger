@@ -2,29 +2,8 @@
 
 from collections.abc import Callable, Sequence
 
-from purger.plugin import Action, DeletePaths, RiskLevel
+from purger.plugin import Action, DeletePaths, RiskLevel, app_is_running
 from purger.sizing import any_path_exists
-
-
-def app_is_running(bundle_name: str) -> Callable[[list[str]], bool]:
-    """Build a `skip_while_running` check that matches every process of one macOS app.
-
-    The bundle name decides, since two apps can ship a program with the same
-    name, and an app's helpers have names of their own.
-
-    Args:
-        bundle_name: The app's name in Finder, without `.app`.
-
-    Returns:
-        Callable[[list[str]], bool]: A check that receives a process argv.
-    """
-    inside_bundle = f"/{bundle_name}.app/Contents/"
-
-    def runs_app(cmdline: list[str]) -> bool:
-        """Report whether the process runs a program inside the app's bundle."""
-        return bool(cmdline) and inside_bundle in cmdline[0]
-
-    return runs_app
 
 
 def app_cache_action(
@@ -50,17 +29,19 @@ def app_cache_action(
     )
 
 
-def any_action_has_paths(actions: Sequence[Action]) -> bool:
-    """Report whether any action has something to delete, as a cheap `skip_unless` check.
+def any_action_has_paths(actions: Sequence[Action]) -> Callable[[], bool]:
+    """Build a cheap `skip_unless` check that passes when an action has something to delete.
 
     Args:
-        actions: Actions that delete the paths their patterns match.
+        actions: Actions that delete the paths their glob patterns match.
 
     Returns:
-        bool: True when at least one pattern matches a path.
+        Callable[[], bool]: A check that returns True when a pattern matches a path.
     """
-    return any(
-        any_path_exists(action.cleanup.globs)
+    globs = [
+        glob
         for action in actions
         if isinstance(action.cleanup, DeletePaths)
-    )
+        for glob in action.cleanup.globs
+    ]
+    return lambda: any_path_exists(globs)

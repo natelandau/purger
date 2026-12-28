@@ -31,19 +31,10 @@ _ACTIONS = (
 )
 
 
-def an_app_has_a_cache() -> bool:
-    """Report whether any supported app has a cache to clean.
-
-    Returns:
-        bool: True when at least one cache folder exists.
-    """
-    return any_action_has_paths(_ACTIONS)
-
-
 PLUGIN = Plugin(
     name="app-caches",
     description="Caches of Slack, Discord, Cursor, VS Code, and Obsidian",
     operating_systems=(OperatingSystem.MACOS,),
-    skip_unless=an_app_has_a_cache,
+    skip_unless=any_action_has_paths(_ACTIONS),
     actions=_ACTIONS,
 )

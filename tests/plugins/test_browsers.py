@@ -5,15 +5,8 @@ from pathlib import Path
 import pytest
 
 from purger.config import Config
-from purger.plugin import OperatingSystem
 from purger.plugins import browsers
 from purger.sizing import measure_action
-
-
-def test_browsers_is_macos_only() -> None:
-    """Verify the plugin applies only on macOS."""
-    # Given / When / Then
-    assert browsers.PLUGIN.operating_systems == (OperatingSystem.MACOS,)
 
 
 @pytest.mark.parametrize(

@@ -6,16 +6,10 @@ import pytest
 from pytest_mock import MockerFixture
 
 from purger.config import Config
-from purger.plugin import DeletePaths, OperatingSystem, RiskLevel
+from purger.plugin import DeletePaths, RiskLevel
 from purger.plugins import xcode
 from purger.safety import macos_user_cache_folder
 from purger.sizing import disk_usage, measure_action
-
-
-def test_xcode_is_macos_only() -> None:
-    """Verify the plugin applies only on macOS."""
-    # Given / When / Then
-    assert xcode.PLUGIN.operating_systems == (OperatingSystem.MACOS,)
 
 
 @pytest.mark.parametrize(

@@ -281,7 +281,9 @@ def test_partly_removed_folder_does_not_count_as_freed(
     try:
         with pytest.raises(PermissionError):
             delete_path(folder, sandbox_home)
-        after = measure_total_size(claude_code.PLUGIN, include_dangerous=False, settings=settings)
+        after = measure_total_size(
+            claude_code.PLUGIN, include_dangerous=False, settings=settings, unchanged_sizes={}
+        )
     finally:
         (folder / "deep").chmod(0o700)
 

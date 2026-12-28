@@ -677,6 +677,27 @@ def program_matching(
     return runs_program
 
 
+def app_is_running(bundle_name: str) -> Callable[[list[str]], bool]:
+    """Build a `skip_while_running` check that matches every process of one macOS app.
+
+    The bundle name decides, since two apps can ship a program with the same
+    name, and an app's helpers have names of their own.
+
+    Args:
+        bundle_name: The app's name in Finder, without `.app`.
+
+    Returns:
+        Callable[[list[str]], bool]: A check that receives a process argv.
+    """
+    inside_bundle = f"/{bundle_name}.app/Contents/"
+
+    def runs_app(cmdline: list[str]) -> bool:
+        """Report whether the process runs a program inside the app's bundle."""
+        return bool(cmdline) and inside_bundle in cmdline[0]
+
+    return runs_app
+
+
 def _argv_words(cmdline: list[str]) -> list[str]:
     """Return a process argv, splitting one that a rewritten process title joined.
 

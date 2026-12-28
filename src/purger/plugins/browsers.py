@@ -26,19 +26,10 @@ _ACTIONS = (
 )
 
 
-def a_browser_has_a_cache() -> bool:
-    """Report whether any supported browser has a cache to clean.
-
-    Returns:
-        bool: True when at least one cache folder holds something.
-    """
-    return any_action_has_paths(_ACTIONS)
-
-
 PLUGIN = Plugin(
     name="browsers",
     description="Page caches of Chrome, Dia, Brave, and Vivaldi",
     operating_systems=(OperatingSystem.MACOS,),
-    skip_unless=a_browser_has_a_cache,
+    skip_unless=any_action_has_paths(_ACTIONS),
     actions=_ACTIONS,
 )
