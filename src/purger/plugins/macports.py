@@ -32,6 +32,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="clean",
+            label="build files and source archives",
             risk_level=RiskLevel.SAFE,
             description="Remove build directories, source archives, and logs of installed ports.",
             cleanup=RunCommand(
@@ -41,6 +42,7 @@ PLUGIN = Plugin(
         ),
         Action(
             name="reclaim",
+            label="inactive ports and unused distfiles",
             risk_level=RiskLevel.CAUTION,
             description=(
                 "Uninstall inactive ports and unrequested ports nothing depends on, "

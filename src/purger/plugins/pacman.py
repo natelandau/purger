@@ -48,6 +48,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="old-versions",
+            label="old package versions",
             risk_level=RiskLevel.SAFE,
             description=(
                 "Remove all but the 3 newest cached versions of each package. "
@@ -61,6 +62,7 @@ PLUGIN = Plugin(
         ),
         Action(
             name="uninstalled",
+            label="uninstalled packages",
             risk_level=RiskLevel.SAFE,
             description="Remove every cached version of packages that are no longer installed.",
             cleanup=RunCommand(

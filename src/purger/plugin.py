@@ -15,6 +15,9 @@ from pathlib import Path
 from typing import TypeIs, cast
 from xml.parsers.expat import ExpatError
 
+# Longest action label that fits one line of the clean screen beside a tool name and a size.
+MAX_LABEL_LENGTH = 40
+
 _KEBAB_CASE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 _SNAKE_CASE = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)*")
 
@@ -753,19 +756,24 @@ class Action:
     it has no `size`. Set `adds_to_plugin_total_size` when the plugin's
     `total_size` does not measure this action's data. Set `explain_failure` to
     turn a failed command's stderr into a hint, and `size_breakdown` to split
-    the size into rows for `-v` and JSON. Set `skip_while_running` when only
+    the size into rows for the clean screen, `-v`, and JSON. Set `skip_while_running` when only
     this action cannot run while an app is open; the plugin's other actions still run.
+    `label` names the data in the clean screen. Set `is_recoverable=False` when
+    no download or rebuild brings the data back.
 
     Raises:
-        ValueError: If the name is not kebab-case, the description is blank,
+        ValueError: If the name is not kebab-case, the label is blank or too
+            long, the description is blank, a SAFE action is not recoverable,
             the size does not suit the cleanup, or `explain_failure` is set on
             a `DeletePaths` cleanup.
     """
 
     name: str
+    label: str
     risk_level: RiskLevel
     description: str
     cleanup: Cleanup
+    is_recoverable: bool = True
     size: SizeSource | None = None
     adds_to_plugin_total_size: bool = False
     explain_failure: Callable[[str], str | None] | None = None
@@ -778,8 +786,20 @@ class Action:
         if not _KEBAB_CASE.fullmatch(self.name):
             msg = f"{label} name must be kebab-case"
             raise ValueError(msg)
+        if not self.label.strip() or len(self.label) > MAX_LABEL_LENGTH:
+            msg = (
+                f"{label} needs a label= of 1 to {MAX_LABEL_LENGTH} characters that names what "
+                f"it removes, got {self.label!r}"
+            )
+            raise ValueError(msg)
+        if self.risk_level is RiskLevel.SAFE and not self.is_recoverable:
+            msg = (
+                f"{label} removes data that cannot be recovered, so it cannot be SAFE; "
+                "raise risk_level= or remove is_recoverable=False"
+            )
+            raise ValueError(msg)
         if not self.description.strip():
-            msg = f"{label} needs a description=; caution and dangerous prompts and the JSON output (key `help`) show it"
+            msg = f"{label} needs a description=; the clean screen, the prompts, and the JSON output (key `help`) show it"
             raise ValueError(msg)
         if isinstance(self.cleanup, RunCommand) and self.size is None:
             msg = (

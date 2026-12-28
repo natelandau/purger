@@ -13,9 +13,9 @@ from rich.padding import Padding
 from rich.table import Table
 from rich.text import Text
 
-from purger.details import largest_first, merge
+from purger.details import largest_first, merge, printable
 from purger.plugin import SizeBreakdownRow
-from purger.reports import ActionReport, PluginReport, SkippedPlugin, sum_known
+from purger.reports import ActionReport, PluginReport, SkippedPlugin, size_text, sum_known
 
 SCHEMA_VERSION = 1
 
@@ -32,10 +32,6 @@ def grand_total(reports: list[PluginReport]) -> int | None:
         The sum of known total sizes, or None when no total size is known.
     """
     return sum_known(r.total_size_bytes for r in reports)
-
-
-def _size_text(size: int | None) -> str:
-    return "?" if size is None else human_size(size)
 
 
 # Fixed cutoffs, so a color means the same amount of space on every run.
@@ -56,7 +52,7 @@ def _size_style(size: int | None) -> str:
 
 
 def _styled_size(size: int | None) -> Text:
-    return Text(_size_text(size), style=_size_style(size))
+    return Text(size_text(size), style=_size_style(size))
 
 
 def is_partial(report: PluginReport) -> bool:
@@ -120,7 +116,7 @@ def render_table(reports: list[PluginReport]) -> Table:
     any_partial = any(partial for _, partial in rows)
     table = _table()
     table.add_column("Cache", footer="Total")
-    table.add_column("Size", justify="right", footer=_size_text(grand_total(reports)))
+    table.add_column("Size", justify="right", footer=size_text(grand_total(reports)))
     table.add_column("Partial\npurge", justify="center", footer=_CHECK if any_partial else "")
     table.add_column("Description")
     for report, partial in rows:
@@ -151,13 +147,13 @@ def render_results(ran: list[PluginReport]) -> Table:
         ("After", [r.after_bytes for r in measured]),
         ("Freed", [r.freed_bytes for r in measured]),
     ):
-        table.add_column(title, justify="right", footer=_size_text(sum_known(values)))
+        table.add_column(title, justify="right", footer=size_text(sum_known(values)))
     for report in sorted(ran, key=lambda r: largest_first(r.freed_bytes, r.plugin.name)):
         table.add_row(
             f"[bold]{escape(report.plugin.name)}[/bold]",
-            _size_text(report.total_size_bytes),
-            _size_text(report.after_bytes),
-            _size_text(report.freed_bytes),
+            size_text(report.total_size_bytes),
+            size_text(report.after_bytes),
+            size_text(report.freed_bytes),
         )
     return table
 
@@ -282,10 +278,10 @@ def _detail_rows(
     full = verbosity >= 2  # noqa: PLR2004
     tree_rows = [
         _TreeRow(
-            label=row.label if full else _shorten(row.label),
-            size=_size_text(row.size_bytes),
-            items=", ".join(row.item_names),
-            paths=tuple(str(path) for path in row.paths) if full else (),
+            label=printable(row.label) if full else _shorten(printable(row.label)),
+            size=size_text(row.size_bytes),
+            items=printable(", ".join(row.item_names)),
+            paths=tuple(printable(str(path)) for path in row.paths) if full else (),
         )
         for row in rows
     ]
@@ -311,7 +307,7 @@ def _remainder(report: PluginReport, rows: list[SizeBreakdownRow]) -> tuple[str,
     # An action without rows that may free data, even an unknown amount, could cover the gap.
     unlisted = any(action.size_bytes != 0 and not action.details for action in report.actions)
     label = "not listed" if unlisted else "not cleaned"
-    return label, _size_text(report.total_size_bytes - listed)
+    return label, size_text(report.total_size_bytes - listed)
 
 
 def _header(report: PluginReport) -> Text:
@@ -348,7 +344,7 @@ def _rows_by_action(report: PluginReport, *, verbosity: int) -> list[RenderableT
         parts.append(
             Padding(
                 f"{escape(action.action.name)} ({action.action.risk_level.value})"
-                f"  {_size_text(action.size_bytes)}",
+                f"  {size_text(action.size_bytes)}",
                 (0, 0, 0, 2),
             )
         )
@@ -388,7 +384,7 @@ def render_total(reports: list[PluginReport]) -> Text:
     Returns:
         Text: The total line.
     """
-    return Text(f"Total  {_size_text(grand_total(reports))}", style="bold")
+    return Text(f"Total  {size_text(grand_total(reports))}", style="bold")
 
 
 def action_summary(report: ActionReport) -> str:
@@ -406,7 +402,7 @@ def action_summary(report: ActionReport) -> str:
         return f"would run {sudo}{shlex.join(report.command_argv)}"
     count = len(report.resolved_paths)
     noun = "item" if count == 1 else "items"
-    return f"would delete {count} {noun}, {_size_text(report.size_bytes)}"
+    return f"would delete {count} {noun}, {size_text(report.size_bytes)}"
 
 
 def _action_dict(report: ActionReport) -> dict[str, Any]:

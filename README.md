@@ -6,7 +6,7 @@ purger finds the caches that developer tools leave on your disk, shows how much 
 - the temp folder that Claude Code keeps for your user (`/tmp/claude-` and your user ID)
 - the temp and cache folders that macOS keeps for your user (`getconf DARWIN_USER_TEMP_DIR` and `getconf DARWIN_USER_CACHE_DIR`)
 
-Without `--dangerous` and your explicit confirmation, purger never deletes your files or your projects. Some `caution` actions remove leftovers that you cannot recover, such as old logs and temp files. The prompt for each one says so.
+Without `--dangerous` and your explicit confirmation, purger never deletes your files or your projects. Some `caution` actions remove leftovers that you cannot recover, such as old logs, temp files, and stopped containers. purger lists them under `Cannot be recovered`, and it never selects them for you.
 
 ## What purger cleans
 
@@ -48,7 +48,7 @@ purger runs on macOS and Linux. Each supported tool is a plugin, and each plugin
 - `xcode` (macOS): build products, compiled system modules, device debug symbols, and app archives. The compiled modules are skipped while Xcode, a build, or a debugger runs.
 - `yarn` (macOS, Linux): the global package cache of Yarn 1, even when yarn is no longer installed. purger does not clean the cache of later Yarn versions, because projects load packages from it.
 
-purger skips a plugin when its tool is not installed, is not running, is running a command that could use the files a cleanup removes, or does not apply to your platform. Some cleanups cannot run while an app is open. purger then skips only that cleanup and prints a warning. To run it, close the app and run purger again. Pass `-v` to list the skipped plugins and the reason for each. Run `purger clean --dry-run` to see the actions that would run, with their risk tiers.
+purger skips a plugin when its tool is not installed, is not running, is running a command that could use the files a cleanup removes, or does not apply to your platform. Some cleanups cannot run while an app is open. purger then skips only that cleanup. The clean screen lists it under `Skipped, the app is running`. If the screen does not open, purger prints a warning. To run it, close the app and run purger again. Pass `-v` to list the skipped plugins and the reason for each. Run `purger clean --dry-run` to see the actions that would run, with their risk tiers.
 
 ## Install
 
@@ -76,11 +76,49 @@ Start with `purger info`. It measures each cache and prints a table with one row
 purger info
 ```
 
-Then run `purger clean`. It prints the same table, asks for confirmation, and runs the cleanups that you approve. At the end, it prints a table with the size of each cache before and after the clean, and the space that was freed.
+Then run `purger clean`. It opens a screen that lists each cleanup, its size, and what it costs. Select the cleanups that you want, and press `a` to start. At the end, it prints a table with the size of each cache before and after the clean, and the space that was freed.
 
 ```bash
 purger clean
 ```
+
+## The clean screen
+
+`purger clean` lists every cleanup on one screen. The list has these groups:
+
+| Group                         | What it holds                                                         | Selected at the start |
+| ----------------------------- | --------------------------------------------------------------------- | --------------------- |
+| `Safe, rebuilt automatically` | One row for each tool, which stands for all of its `safe` actions.    | Yes                   |
+| `Downloads or rebuilds later` | `caution` actions that cost time or a download.                       | No                    |
+| `Cannot be recovered`         | `caution` actions that remove data for good, such as old logs.        | No                    |
+| `Dangerous`                   | `dangerous` actions. This group shows only with `--dangerous`.        | No                    |
+
+If a tool or app is running, purger does not clean its files. The last group, `Skipped, the app is running`, lists these tools. The group shows the size of each app, but not the size of a command-line tool, because purger does not measure a tool while it runs. You cannot select these rows. To clean one, quit the app and run purger again.
+
+If the list does not fit, its top and bottom borders show how many rows are out of view.
+
+The details panel explains the highlighted row and shows the largest items in it. If purger does not know the size of a cleanup, the list shows `?`. If it knows only a part of the size, the list shows a `+` after that part. When purger knows the size of the whole cache of the tool, the panel gives it as the most space that the cleanup can free. The last line shows how many rows are selected and how much space they free. A `+` after the size means that at least one size is unknown.
+
+Use these keys on the screen:
+
+| Key                                     | Effect                                                                                                                            |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Up, Down, Page Up, Page Down, Home, End | Move the highlight.                                                                                                               |
+| Space                                   | Select the row, or take the selection back.                                                                                       |
+| `a`                                     | Clean the selected rows.                                                                                                          |
+| `/`                                     | Type text to show only the rows that contain it. Press Enter to keep the filter and use the other keys again. Esc shows all rows. |
+| `q`                                     | Close the screen and clean nothing.                                                                                               |
+| Ctrl-C                                  | Stop purger and clean nothing.                                                                                                    |
+
+If you select a `dangerous` action, purger names it and asks one more question before it starts. If you answer no, purger cleans only the other rows that you selected.
+
+purger asks questions in the terminal instead of opening the screen in these cases:
+
+- Only one row is available, as in `purger clean pip`.
+- The terminal has less than 60 columns or 16 rows, or it cannot redraw its screen (`TERM=dumb`).
+- The output goes to a file or to another program.
+
+It then asks one question for all `safe` actions, and one for each other action.
 
 ## Commands
 
@@ -106,7 +144,7 @@ These options apply to `purger clean` only:
 | Option            | Effect                                                                                                                        |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `--dry-run`, `-n` | Show one line per action, with the size it would delete or the command it would run. purger asks nothing and changes nothing. |
-| `--yes`, `-y`     | Skip the single prompt for `safe` actions.                                                                                    |
+| `--yes`, `-y`     | Approve all `safe` actions. The clean screen then lists only the other actions, and `q` also cancels the `safe` ones.         |
 
 ## Configuration
 
@@ -187,7 +225,7 @@ The plugin covers only the default temp location, `/tmp/claude-` and your user I
 
 ### Reset simulators
 
-With `--dangerous`, the `simulators` plugin offers to erase the apps, data, and settings in your simulator devices. The devices stay in Xcode. purger leaves out a device that is running and a device that holds less than 100 MB. The prompt names each device before you approve the reset.
+With `--dangerous`, the `simulators` plugin offers to erase the apps, data, and settings in your simulator devices. The devices stay in Xcode. purger leaves out a device that is running and a device that holds less than 100 MB. purger names each device before you approve the reset.
 
 To keep other devices, list their names or patterns in `keep`. purger never resets those devices, and never removes them when the installed Xcode cannot run them.
 
@@ -204,15 +242,15 @@ Run `purger clean simulators --dangerous --dry-run -v` to see the devices before
 
 Each cleanup action has one tier. The tier controls how purger asks for confirmation.
 
-| Tier        | Meaning                                                                               | Confirmation                                    |
-| ----------- | ------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `safe`      | The tool rebuilds the cache cheaply and automatically.                                | One prompt for all `safe` actions.              |
-| `caution`   | The rebuild is slow or a large download, or old logs and temp files are lost.         | One prompt for each action.                     |
-| `dangerous` | The action can destroy data that cannot be recreated, or it removes a complete cache. | Shown only with `--dangerous`. One prompt each. |
+| Tier        | Meaning                                                                               | Confirmation                                                              |
+| ----------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `safe`      | The tool rebuilds the cache cheaply and automatically.                                | Selected when the clean screen opens.                                     |
+| `caution`   | The rebuild is slow or a large download, or leftovers such as old logs are lost.      | You select each one.                                                      |
+| `dangerous` | The action can destroy data that cannot be recreated, or it removes a complete cache. | Shown only with `--dangerous`. You select each one and answer a question. |
 
 For tools that can report their cache folder, such as npm, uv, and Homebrew, purger asks for that folder before it offers a cache cleanup. purger skips the cleanup and shows the reason if the tool does not report one absolute path, or if the folder is or contains your home folder.
 
-The `--yes` flag skips only the prompt for `safe` actions. A `caution` or `dangerous` action never runs unless a person answers its prompt.
+The `--yes` flag approves only `safe` actions. A `caution` or `dangerous` action never runs unless a person selects it on the clean screen or answers yes to its question.
 
 > **Warning:** Docker `volumes` is a `dangerous` action. It deletes every volume that no container uses, which includes the data of local databases.
 

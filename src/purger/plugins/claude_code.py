@@ -118,7 +118,9 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="temp",
+            label="temp folders of idle sessions",
             risk_level=RiskLevel.CAUTION,
+            is_recoverable=False,
             description=(
                 "Remove temp folders of Claude Code sessions with no recent activity, such as "
                 "scratch files and task output. They cannot be recovered."

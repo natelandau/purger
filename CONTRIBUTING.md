@@ -87,7 +87,7 @@ To add a plugin, do these steps:
 6. Put the plugin's own tests in a new file, `tests/plugins/test_<module>.py`. Mock each tool command. A test that runs a real tool command fails.
 7. Run `uv run purger info` and `uv run purger --help` to make sure that the plugin appears.
 
-A plugin must not delete anything that the user cannot rebuild, unless the action has the `dangerous` risk level. The exception is leftovers of past runs, such as logs and temp files. An action that removes them is `caution`, and its description says that they cannot be recovered. A path action can delete only below your home directory, the temp folder of Claude Code, and the per-user temp and cache folders of macOS. purger refuses every other path. `src/purger/safety.py` defines these folders, and a plugin cannot add one.
+A plugin must not delete anything that the user cannot rebuild, unless the action has the `dangerous` risk level. The exception is leftovers of past runs, such as logs and temp files. An action that removes them is `caution`, sets `is_recoverable=False`, and says in its description that they cannot be recovered. `purger clean` lists such an action under `Cannot be recovered`. A path action can delete only below your home directory, the temp folder of Claude Code, and the per-user temp and cache folders of macOS. purger refuses every other path. `src/purger/safety.py` defines these folders, and a plugin cannot add one.
 
 If you add a field to `Plugin` or `Action`, document the field in `_template.py`.
 

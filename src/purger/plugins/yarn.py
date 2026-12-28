@@ -49,6 +49,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="cache",
+            label="downloaded packages",
             risk_level=RiskLevel.CAUTION,
             description="Wipe the global Yarn 1 cache. Packages download again on next install.",
             cleanup=DeletePaths(*YARN_CACHE_GLOBS),

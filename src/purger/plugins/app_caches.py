@@ -11,6 +11,7 @@ _EDITOR_CACHES = (*_ELECTRON_CACHES, "CachedData", "CachedExtensionVSIXs")
 def _electron_app(
     action_name: str,
     *,
+    label: str,
     bundle_name: str,
     bundle_identifier: str,
     folder: str,
@@ -19,6 +20,7 @@ def _electron_app(
     """Describe an app that keeps its caches in its own Application Support folder."""
     return MacApp(
         action_name=action_name,
+        label=label,
         bundle_name=bundle_name,
         bundle_identifier=bundle_identifier,
         description=(
@@ -35,18 +37,21 @@ PLUGIN = mac_apps_plugin(
     apps=(
         _electron_app(
             "slack",
+            label="Slack",
             bundle_name="Slack",
             bundle_identifier="com.tinyspeck.slackmacgap",
             folder="Slack",
         ),
         _electron_app(
             "discord",
+            label="Discord",
             bundle_name="Discord",
             bundle_identifier="com.hnc.Discord",
             folder="discord",
         ),
         _electron_app(
             "cursor",
+            label="Cursor",
             bundle_name="Cursor",
             bundle_identifier="com.todesktop.230313mzl4w4u92",
             folder="Cursor",
@@ -54,6 +59,7 @@ PLUGIN = mac_apps_plugin(
         ),
         _electron_app(
             "vscode",
+            label="VS Code",
             bundle_name="Visual Studio Code",
             bundle_identifier="com.microsoft.VSCode",
             folder="Code",
@@ -61,6 +67,7 @@ PLUGIN = mac_apps_plugin(
         ),
         _electron_app(
             "obsidian",
+            label="Obsidian",
             bundle_name="Obsidian",
             bundle_identifier="md.obsidian",
             folder="obsidian",

@@ -5,6 +5,7 @@ from collections.abc import Iterable
 from purger.plugin import Plugin
 from purger.registry import skip_reason
 from purger.reports import Status
+from purger.terminal_screen import MIN_SCREEN_COLUMNS, MIN_SCREEN_ROWS
 
 APP_HELP = """\
 Find rebuildable caches and free disk space.
@@ -19,15 +20,15 @@ projects, or anything outside the declared cache paths.
 
 **Risk tiers.** Every cleanup action has one tier:
 
-- `safe`: rebuilt cheaply and automatically. All safe actions run after one confirmation.
+- `safe`: rebuilt cheaply and automatically. Selected when the clean screen opens.
 - `caution`: slow to rebuild, a large download, or leftovers such as old logs that you
-  cannot recover. Each one asks for its own confirmation.
+  cannot recover. Runs only when you select it.
 - `dangerous`: can destroy data that cannot be recreated, or wipes a cache completely.
-  Hidden unless you pass `--dangerous`, and each one asks for its own confirmation.
+  Hidden unless you pass `--dangerous`. Runs only when you select it and then confirm.
 
 **For agents and scripts.** Pass `--json` to any command to get exactly one JSON
 document on stdout. `purger clean --json --yes` cleans `safe` caches only.
-`caution` and `dangerous` actions never run without a person answering a prompt,
+`caution` and `dangerous` actions never run without a person approving them,
 so a non-interactive run reports them as `declined`. Do not run purger as root:
 it refuses, and it asks for sudo only for the actions that need it.
 
@@ -61,16 +62,25 @@ project or each simulator, as a tree under the tool. `-v` shortens long names
 to fit one line. `-vv` shows full names and lists each row's paths under it.
 """
 
-CLEAN_HELP = """\
-Remove caches after confirmation, with stricter confirmation for riskier actions.
+CLEAN_HELP = f"""\
+Choose caches on one screen and remove them.
 
-clean first measures and prints the same table as `purger info`. Actions with
-nothing to clean are skipped. Then it asks:
+clean first measures every cache, and then lists the cleanups on one screen,
+grouped by what they cost. Actions with nothing to clean are left out. `safe`
+actions start selected, with one row for each tool. `caution` actions never do,
+and neither do `dangerous` actions, which show only with `--dangerous`. A panel
+explains the highlighted row and lists the largest items in it. The last group
+lists the tools that clean skips because they are running.
 
-1. One confirmation for all `safe` actions. `--yes` skips only this prompt.
-2. One confirmation for each `caution` action, showing what it costs.
-3. With `--dangerous` only, one confirmation for each `dangerous` action,
-   warning that data may be lost for good.
+- Space selects a row, or takes the selection back.
+- `a` cleans the selected rows. purger asks once more about `dangerous` ones.
+- `/` filters the rows.
+- `q` closes the screen and cleans nothing.
+
+`--yes` approves the `safe` actions, so the screen lists only the others. With
+a single row to choose, in a terminal smaller than {MIN_SCREEN_COLUMNS} columns by {MIN_SCREEN_ROWS} rows, or
+when the output is redirected, clean prints the same table as `purger info` and
+asks questions instead: one for all `safe` actions, and one for each other action.
 
 Then it runs the approved actions. A failed action is reported and the run
 continues with the next one. At the end it measures again and prints a table
@@ -84,8 +94,8 @@ declined with a warning, and sudo actions run only when sudo needs no password.
 `--dry-run` (`-n`) prints one line per action: the number of items and the size
 it would delete, or the command it would run. It asks nothing and changes
 nothing. With `-v`, `clean` prints a section for each tool in place of the
-table, with each action's rows under its name and tier, before the plan or the
-first prompt. Like `info`, it then lists the skipped plugins and the reasons.
+table, with each action's rows under its name and tier, before the plan, the
+screen, or the first question. Like `info`, it then lists the skipped plugins and the reasons.
 """
 
 _INFO_EXIT_CODES = """\
@@ -141,7 +151,7 @@ _STATUS_VALUES = ", ".join(f"`{status.value}`" for status in Status)
 CLEAN_EPILOGUE = f"""\
 **Examples**
 
-- `purger clean`: measure, confirm, and clean every cache.
+- `purger clean`: measure every cache and choose what to clean.
 - `purger clean uv xcode --dry-run`: show what would be cleaned for uv and xcode.
 - `purger clean --json --yes`: clean `safe` caches without prompts, as JSON.
 

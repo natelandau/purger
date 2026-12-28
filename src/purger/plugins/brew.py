@@ -119,6 +119,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="cleanup",
+            label="old versions and downloads",
             risk_level=RiskLevel.SAFE,
             description="Remove old formula versions and the entire download cache.",
             cleanup=RunCommand(
@@ -130,6 +131,7 @@ PLUGIN = Plugin(
         ),
         Action(
             name="autoremove",
+            label="unneeded dependencies",
             risk_level=RiskLevel.CAUTION,
             description=(
                 "Uninstall formulae that were installed only as dependencies "

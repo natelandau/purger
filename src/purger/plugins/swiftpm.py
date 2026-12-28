@@ -26,6 +26,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="purge-cache",
+            label="package clones and manifests",
             risk_level=RiskLevel.CAUTION,
             description=(
                 "Remove cached package clones, registry downloads, and compiled manifests. "
@@ -40,6 +41,7 @@ PLUGIN = Plugin(
         ),
         Action(
             name="artifacts",
+            label="binary frameworks",
             risk_level=RiskLevel.CAUTION,
             description="Remove downloaded binary frameworks. They download again on next resolve.",
             cleanup=DeletePaths(f"{SWIFTPM_CACHE_DIRECTORY}/artifacts/*"),

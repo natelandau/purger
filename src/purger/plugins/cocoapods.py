@@ -33,6 +33,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="cache",
+            label="downloaded pods",
             risk_level=RiskLevel.CAUTION,
             description="Wipe the pod download cache. Pods download again on next `pod install`.",
             cleanup=RunCommand("pod", "cache", "clean", "--all"),

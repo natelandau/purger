@@ -28,6 +28,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="prune",
+            label="unused cache entries",
             risk_level=RiskLevel.SAFE,
             description="Remove unused cache entries, keeping everything current projects use.",
             cleanup=RunCommand(
@@ -37,6 +38,7 @@ PLUGIN = Plugin(
         ),
         Action(
             name="clean",
+            label="entire cache",
             risk_level=RiskLevel.DANGEROUS,
             description="Wipe the entire uv cache. Every package is re-downloaded and rebuilt on next use.",
             cleanup=RunCommand(

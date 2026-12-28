@@ -18,6 +18,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="build-cache",
+            label="build cache",
             risk_level=RiskLevel.SAFE,
             description="Remove compiled build outputs and test results. Builds run slower once, then recover.",
             cleanup=RunCommand(
@@ -28,6 +29,7 @@ PLUGIN = Plugin(
         ),
         Action(
             name="modcache",
+            label="downloaded modules",
             risk_level=RiskLevel.CAUTION,
             description=(
                 "Remove downloaded module sources. Builds download them again "

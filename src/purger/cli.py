@@ -3,23 +3,26 @@
 import json
 import os
 import sys
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from contextlib import nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass
 from enum import IntEnum
+from functools import partial
 from typing import Annotated, Any
 
 from cyclopts import App, CycloptsError, Parameter
 from nclutils import pp
+from nclutils.strings import strip_ansi
 from rich.prompt import Confirm
 from rich.text import Text
 
 from purger import __version__
-from purger.clean_flow import CleanOptions, plan_clean
+from purger.clean_flow import CleanOptions, find_candidates, offered_menu, plan_clean
+from purger.cleanup_menu import BusyRow, Candidate, CleanupMenu, CleanupRow, busy_rows
 from purger.concurrency import map_as_completed
 from purger.config import FALSY_VALUES, Config, ConfigError, load_config
-from purger.details import largest_first
+from purger.details import largest_first, printable
 from purger.execution import execute, mark_unfinished, record_freed
 from purger.help_text import (
     APP_HELP,
@@ -43,6 +46,7 @@ from purger.output import (
 from purger.plugin import Plugin, RiskLevel, reset_run_caches
 from purger.registry import (
     UnknownPluginError,
+    busy_warning,
     check_plugins,
     discover_plugins,
     select_plugins,
@@ -55,7 +59,14 @@ from purger.reports import (
     Status,
 )
 from purger.runner import sudo_ready
+from purger.selection_state import SelectionState
 from purger.sizing import measure_plugin
+from purger.terminal_screen import (
+    ScreenOutcome,
+    discard_typed_ahead,
+    run_screen,
+    terminal_can_show_screen,
+)
 
 
 class ExitCode(IntEnum):
@@ -73,6 +84,10 @@ _ROOT_MESSAGE = (
 )
 
 NOTHING_TO_CLEAN = "Nothing to clean."
+TERMINAL_LOST = "Lost the terminal."
+ALL_CLEANUPS = "all cleanups"
+# One cleanup is one yes/no question, which needs no list
+_MIN_ROWS_FOR_SCREEN = 2
 NOTHING_ELSE_TO_CLEAN = "Nothing else to clean."
 
 # Verbosity given before the command name (`purger -v clean`), added to the command's own.
@@ -138,7 +153,8 @@ def confirm(message: str) -> bool:
 
     The question has no default, so pressing Enter alone never approves a
     cleanup. Closing input with Ctrl-D is raised as an interrupt so it stops the
-    run the same way Ctrl-C does.
+    run the same way Ctrl-C does. Keys typed before the question shows are
+    dropped, so they never answer it.
 
     Args:
         message: The question to show.
@@ -147,12 +163,18 @@ def confirm(message: str) -> bool:
         bool: True only when the user answered yes.
 
     Raises:
-        KeyboardInterrupt: If the user closed input instead of answering.
+        KeyboardInterrupt: If the user closed input instead of answering, or the terminal went away.
     """
     console = pp.console()
     # A question on a redirected stdout lands in the file and leaves the user waiting blind.
     if not console.is_terminal:
         console = pp.err_console()
+    if sys.stdin.isatty():
+        try:
+            discard_typed_ahead()
+        except OSError as exc:
+            pp.error(TERMINAL_LOST)
+            raise KeyboardInterrupt from exc
     # Consecutive questions wrap across several lines, so a blank line keeps each one distinct.
     console.print()
     try:
@@ -160,6 +182,32 @@ def confirm(message: str) -> bool:
         return Confirm.ask(Text(message), console=console)
     except EOFError as exc:
         raise KeyboardInterrupt from exc
+
+
+def choose_on_screen(
+    menu: CleanupMenu, *, busy: Sequence[BusyRow] = ()
+) -> Collection[CleanupRow] | None:
+    """Let a person select every cleanup of the run on one screen.
+
+    Args:
+        menu: The choices of this run.
+        busy: The tools to list as skipped.
+
+    Returns:
+        Collection[CleanupRow] | None: The selected rows, or None when the person quit.
+
+    Raises:
+        KeyboardInterrupt: If the person pressed Ctrl-C, or the terminal went away.
+    """
+    state = SelectionState(menu, busy=busy)
+    try:
+        outcome = run_screen(state)
+    except (EOFError, OSError) as exc:
+        pp.error(TERMINAL_LOST)
+        raise KeyboardInterrupt from exc
+    if outcome is ScreenOutcome.INTERRUPT:
+        raise KeyboardInterrupt
+    return state.selected_rows if outcome is ScreenOutcome.APPLY else None
 
 
 def _reason_text(reason: SkipReason) -> str:
@@ -254,7 +302,12 @@ def _scan(
 
 
 def _begin(
-    names: Sequence[str], *, dangerous: bool, json_output: bool, verbose: int
+    names: Sequence[str],
+    *,
+    dangerous: bool,
+    json_output: bool,
+    verbose: int,
+    needs_details: bool = False,
 ) -> _Scan | int:
     """Configure output and measure the selected plugins.
 
@@ -279,8 +332,7 @@ def _begin(
             dangerous=dangerous,
             config=config,
             show_progress=not json_output,
-            # Detail costs a per-path walk, so it is built only when output shows it.
-            with_details=verbose > 0 or json_output,
+            with_details=verbose > 0 or json_output or needs_details,
         )
     except UnknownPluginError as exc:
         return _error(
@@ -385,6 +437,12 @@ def _print_overview(reports: list[PluginReport], *, verbosity: int, by_action: b
     console.print(render_total(reports))
 
 
+def _printable_error(error: str) -> str:
+    """Make a failure safe to print, since it can hold names from the disk and tool output."""
+    lines = strip_ansi(error).expandtabs().replace("\r\n", "\n").split("\n")
+    return "\n".join(printable(line) for line in lines)
+
+
 def _print_results(reports: list[PluginReport], ran: list[PluginReport]) -> None:
     if not ran:
         pp.info("Nothing was cleaned.")
@@ -392,7 +450,7 @@ def _print_results(reports: list[PluginReport], ran: list[PluginReport]) -> None
     pp.console().print(render_results(ran))
     for label, report in _labeled(reports, separator=": "):
         if report.status is Status.FAILED:
-            pp.error(f"{label} failed: {report.error}")
+            pp.error(f"{label} failed: {_printable_error(report.error or 'unknown error')}")
 
 
 def _show_clean(scan: _Scan, *, json_output: bool, show: Callable[[], None]) -> None:
@@ -401,6 +459,54 @@ def _show_clean(scan: _Scan, *, json_output: bool, show: Callable[[], None]) -> 
         _emit_json(clean_document(reports=scan.reports, skipped=scan.skipped))
     else:
         show()
+
+
+def _decide(
+    scan: _Scan,
+    opts: CleanOptions,
+    *,
+    names: Sequence[str],
+    json_output: bool,
+    verbosity: int,
+    may_open_screen: bool,
+) -> list[ActionReport]:
+    """Show what was measured, then let a person or the flags decide which actions run.
+
+    Everything prints before the screen opens, so nothing draws over it. The screen
+    itself lists the tools that are running, because it covers earlier output.
+
+    Raises:
+        KeyboardInterrupt: If the person stopped the run.
+    """
+    busy: list[Candidate] = []
+    candidates = find_candidates(scan.reports, opts=opts, on_busy=busy.append)
+    row_count = len(offered_menu(candidates, opts=opts).rows)
+    opens_screen = may_open_screen and row_count >= _MIN_ROWS_FOR_SCREEN
+
+    # The screen lists every size itself, so only the longer `-v` sections come before it.
+    if not json_output and (verbosity > 0 or not opens_screen):
+        _print_overview(scan.reports, verbosity=verbosity, by_action=True)
+    _report_skipped(scan.skipped, names=names, list_unnamed=verbosity > 0 and not json_output)
+    _warn_unsafe(scan.reports)
+    if opens_screen:
+        skipped = [
+            BusyRow(name=item.name, label=ALL_CLEANUPS) for item in scan.skipped if item.is_busy
+        ]
+        choose = partial(choose_on_screen, busy=(*busy_rows(busy), *skipped))
+    else:
+        choose = None
+        for entry in busy:
+            pp.warning(
+                busy_warning(f"{entry.plugin_report.plugin.name}/{entry.report.action.name}")
+            )
+
+    return plan_clean(
+        candidates,
+        opts=opts,
+        confirm=confirm,
+        sudo_ready=sudo_ready,
+        choose=choose,
+    )
 
 
 def _run_approved(
@@ -496,19 +602,19 @@ def clean(
         bool,
         Parameter(
             name=["--yes", "-y"],
-            help="Skip the single confirmation for `safe` actions. Never skips `caution` or `dangerous` prompts.",
+            help="Approve all `safe` actions. Never approves `caution` or `dangerous` actions.",
         ),
     ] = False,
     json_output: JsonFlag = False,
     verbose: VerboseFlag = 0,
 ) -> int:
-    """Remove caches after tiered confirmation so risky deletions always need a person.
+    """Remove the caches that a person or `--yes` approved, so risky deletions always need a person.
 
     Args:
         plugins: Plugin names to include; empty means all.
         dangerous: Offer DANGEROUS actions.
         dry_run: Plan only.
-        yes: Skip the SAFE confirmation.
+        yes: Approve SAFE actions.
         json_output: Print one JSON document instead of human output.
         verbose: Verbosity level.
 
@@ -517,25 +623,27 @@ def clean(
     """
     reset_run_caches()
     verbosity = verbose + _GLOBAL_VERBOSITY.get()
-    scan = _begin(plugins, dangerous=dangerous, json_output=json_output, verbose=verbosity)
+    interactive = sys.stdin.isatty() and not json_output
+    may_open_screen = interactive and not dry_run and terminal_can_show_screen()
+    scan = _begin(
+        plugins,
+        dangerous=dangerous,
+        json_output=json_output,
+        verbose=verbosity,
+        needs_details=may_open_screen,
+    )
     if isinstance(scan, int):
         return scan
 
-    if not json_output:
-        _print_overview(scan.reports, verbosity=verbosity, by_action=True)
-    _report_skipped(scan.skipped, names=plugins, list_unnamed=verbosity > 0 and not json_output)
-
-    _warn_unsafe(scan.reports)
-
-    interactive = sys.stdin.isatty() and not json_output
     opts = CleanOptions(dangerous=dangerous, dry_run=dry_run, yes=yes, interactive=interactive)
     try:
-        approved = plan_clean(
-            reports=scan.reports,
+        approved = _decide(
+            scan,
             opts=opts,
-            confirm=confirm,
-            sudo_ready=sudo_ready,
-            warn=pp.warning,
+            names=plugins,
+            json_output=json_output,
+            verbosity=verbosity,
+            may_open_screen=may_open_screen,
         )
     except KeyboardInterrupt:
         mark_unfinished(report for _, report in _labeled(scan.reports))

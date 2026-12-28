@@ -14,6 +14,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="packages",
+            label="downloaded package files",
             risk_level=RiskLevel.SAFE,
             description="Remove downloaded package files. Reinstalls download them again.",
             cleanup=RunCommand("dnf", "clean", "packages", with_sudo=True),

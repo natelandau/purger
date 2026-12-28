@@ -66,6 +66,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="verify",
+            label="unneeded cache data",
             risk_level=RiskLevel.SAFE,
             description="Garbage-collect cache data that is no longer needed and verify the rest.",
             cleanup=RunCommand(
@@ -75,6 +76,7 @@ PLUGIN = Plugin(
         ),
         Action(
             name="npx",
+            label="npx packages",
             risk_level=RiskLevel.SAFE,
             description="Remove packages cached by npx. They download again on the next npx run.",
             cleanup=RunCommand(
@@ -90,6 +92,7 @@ PLUGIN = Plugin(
         ),
         Action(
             name="clean",
+            label="entire package cache",
             risk_level=RiskLevel.DANGEROUS,
             description="Wipe the entire package cache. Every package is downloaded again on next install.",
             cleanup=RunCommand(

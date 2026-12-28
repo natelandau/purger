@@ -71,7 +71,9 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="test-output",
+            label="test logs and screenshots",
             risk_level=RiskLevel.CAUTION,
+            is_recoverable=False,
             description=(
                 "Remove the logs, screenshots, and local recordings of past Maestro runs. "
                 "They cannot be recovered."
@@ -80,7 +82,9 @@ PLUGIN = Plugin(
         ),
         Action(
             name="temp",
+            label="temp folders of iOS runs",
             risk_level=RiskLevel.CAUTION,
+            is_recoverable=False,
             description=(
                 "Remove the temp folders of past Maestro runs on iOS, which hold test results "
                 "and crash reports. They cannot be recovered."

@@ -52,12 +52,14 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="derived-data",
+            label="build products and indexes",
             risk_level=RiskLevel.SAFE,
             description="Remove build products and indexes. Xcode rebuilds them on next build.",
             cleanup=DeletePaths("~/Library/Developer/Xcode/DerivedData/*"),
         ),
         Action(
             name="module-cache",
+            label="compiled system modules",
             risk_level=RiskLevel.SAFE,
             description="Remove the compiled system modules that Clang and Swift share. The next build compiles them again.",
             cleanup=DeletePaths(found_by=compiled_clang_modules),
@@ -71,6 +73,7 @@ PLUGIN = Plugin(
         ),
         Action(
             name="device-support",
+            label="device support files",
             risk_level=RiskLevel.CAUTION,
             description=(
                 "Remove iOS debug symbols copied from devices. "
@@ -80,7 +83,9 @@ PLUGIN = Plugin(
         ),
         Action(
             name="archives",
+            label="app archives",
             risk_level=RiskLevel.DANGEROUS,
+            is_recoverable=False,
             description=(
                 "Remove app archives, which hold the dSYMs needed to symbolicate shipped apps. "
                 "Deleted archives cannot be rebuilt."

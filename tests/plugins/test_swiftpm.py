@@ -1,5 +1,6 @@
 """Tests for the swiftpm plugin."""
 
+from dataclasses import replace
 from pathlib import Path
 
 from pytest_mock import MockerFixture
@@ -43,13 +44,7 @@ def test_swiftpm_purge_cache_size_counts_repositories_downloads_and_manifests(
         (tmp_path / folder).mkdir(parents=True)
         (tmp_path / folder / "f").write_bytes(b"x" * 10_000)
     mocker.patch("purger.sizing.invoking_home", return_value=tmp_path)
-    rooted_action = type(action)(
-        name=action.name,
-        risk_level=action.risk_level,
-        description=action.description,
-        cleanup=action.cleanup,
-        size=SizeOfPaths(*rooted),
-    )
+    rooted_action = replace(action, size=SizeOfPaths(*rooted))
 
     # When
     report = measure_action(rooted_action, settings=Config().settings_for(swiftpm.PLUGIN))

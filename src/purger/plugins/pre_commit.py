@@ -40,6 +40,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="gc",
+            label="unused hook repos",
             risk_level=RiskLevel.SAFE,
             description="Remove hook repos no longer referenced by any config.",
             cleanup=RunCommand("pre-commit", "gc"),
@@ -47,6 +48,7 @@ PLUGIN = Plugin(
         ),
         Action(
             name="clean",
+            label="entire cache",
             risk_level=RiskLevel.DANGEROUS,
             description="Wipe the entire pre-commit cache. Hook environments are reinstalled on next run.",
             cleanup=RunCommand("pre-commit", "clean"),

@@ -565,6 +565,25 @@ def test_plugin_details_lists_every_row_at_v(tmp_path: Path) -> None:
     assert "more" not in text
 
 
+@pytest.mark.parametrize("verbosity", [1, 2])
+def test_plugin_details_print_no_terminal_codes_from_names(tmp_path: Path, verbosity: int) -> None:
+    """Verify a folder name with terminal codes cannot act on the terminal."""
+    # Given
+    action = _path_report(tmp_path, {"a\x1b[2Kb": 100})
+    report = PluginReport(
+        settings=EMPTY_SETTINGS,
+        plugin=make_plugin(),
+        total_size_bytes=action.size_bytes,
+        actions=[action],
+    )
+
+    # When
+    text = _render(render_plugin_details(report, verbosity=verbosity))
+
+    # Then
+    assert "\x1b[2K" not in text
+
+
 def test_plugin_details_vv_shows_full_paths(tmp_path: Path) -> None:
     """Verify -vv lists each row's paths."""
     # Given

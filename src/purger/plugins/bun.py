@@ -54,6 +54,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="prune",
+            label="packages unused for 30 days",
             risk_level=RiskLevel.SAFE,
             description=(
                 "Remove packages bun has not downloaded or linked in 30 days. "
@@ -72,6 +73,7 @@ PLUGIN = Plugin(
         ),
         Action(
             name="clean",
+            label="entire package cache",
             risk_level=RiskLevel.DANGEROUS,
             description=(
                 "Wipe the entire bun package cache. Every package downloads again, "

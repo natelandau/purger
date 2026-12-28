@@ -96,6 +96,7 @@ PLUGIN = Plugin(
     actions=(
         Action(
             name="old-browsers",
+            label="older browser builds",
             risk_level=RiskLevel.CAUTION,
             description=(
                 "Remove each browser build older than the newest one. A project pinned "
