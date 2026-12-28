@@ -38,6 +38,27 @@ def _size_text(size: int | None) -> str:
     return "?" if size is None else human_size(size)
 
 
+# Fixed cutoffs, so a color means the same amount of space on every run.
+_VERY_LARGE_BYTES = 5_000_000_000
+_LARGE_BYTES = 1_000_000_000
+_SMALL_BYTES = 100_000_000
+
+
+def _size_style(size: int | None) -> str:
+    """Pick the style that draws the eye to the caches holding the most space."""
+    if size is None or size < _SMALL_BYTES:
+        return "dim"
+    if size >= _VERY_LARGE_BYTES:
+        return "bold red"
+    if size >= _LARGE_BYTES:
+        return "yellow"
+    return ""
+
+
+def _styled_size(size: int | None) -> Text:
+    return Text(_size_text(size), style=_size_style(size))
+
+
 def is_partial(report: PluginReport) -> bool:
     """Report whether a clean would free only part of a tool's measured size.
 
@@ -99,7 +120,7 @@ def render_table(reports: list[PluginReport]) -> Table:
     for report, partial in rows:
         table.add_row(
             f"[bold]{escape(report.plugin.name)}[/bold]",
-            _size_text(report.total_size_bytes),
+            _styled_size(report.total_size_bytes),
             _CHECK if partial else "",
             escape(report.plugin.description),
         )
@@ -287,12 +308,15 @@ def _remainder(report: PluginReport, rows: list[SizeBreakdownRow]) -> tuple[str,
     return label, _size_text(report.total_size_bytes - listed)
 
 
-def _header(report: PluginReport) -> str:
+def _header(report: PluginReport) -> Text:
     """Name a plugin's section with what the table row showed: size, description, partial mark."""
-    partial = "  [dim](partial purge)[/dim]" if is_partial(report) else ""
-    return (
-        f"[bold]{escape(report.plugin.name)}[/bold]  {_size_text(report.total_size_bytes)}"
-        f"  {escape(report.plugin.description)}{partial}"
+    partial = ("  (partial purge)", "dim") if is_partial(report) else ""
+    return Text.assemble(
+        (report.plugin.name, "bold"),
+        "  ",
+        _styled_size(report.total_size_bytes),
+        f"  {report.plugin.description}",
+        partial,
     )
 
 
@@ -349,16 +373,16 @@ def render_plugin_details(
     return Group(*parts)
 
 
-def render_total(reports: list[PluginReport]) -> str:
+def render_total(reports: list[PluginReport]) -> Text:
     """Build the line that closes the `-v` sections with the table's total.
 
     Args:
         reports: Plugin reports to total.
 
     Returns:
-        str: The total line.
+        Text: The total line.
     """
-    return f"[bold]Total[/bold]  {_size_text(grand_total(reports))}"
+    return Text(f"Total  {_size_text(grand_total(reports))}", style="bold")
 
 
 def action_summary(report: ActionReport) -> str:
