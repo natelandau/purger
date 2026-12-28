@@ -33,7 +33,7 @@ purger runs on macOS and Linux. Each supported tool is a plugin, and each plugin
 - `projects` (macOS, Linux): tool caches, installed dependencies, and build output inside the project folders you list in the config. It does nothing until you set `paths`. See [Configuration](#configuration).
 - `rip2` (macOS, Linux): the rip2 graveyard of deleted files. Runs only when `rip` on PATH is rip2.
 - `ruby` (macOS, Linux): old gem versions that no installed gem needs.
-- `simulators` (macOS): simulator devices the installed Xcode cannot run.
+- `simulators` (macOS): simulator devices the installed Xcode cannot run. With `--dangerous`, also the apps and data in the devices that are shut down. See [Reset simulators](#reset-simulators).
 - `swiftpm` (macOS, Linux): cached package clones, manifests, and binary frameworks.
 - `thumbnails` (Linux): the desktop file thumbnail cache.
 - `trash` (macOS, Linux): everything in the Trash in your home folder. On macOS, the terminal needs Full Disk Access.
@@ -160,6 +160,21 @@ include = ["scratch"]
 ```
 
 purger always leaves alone folders that hold git-tracked files. It also leaves alone a project with recent file changes, for every action, including the `safe` caches. It removes `build`, `dist`, and `target` only when git tracks the project file next to them, such as `package.json` or `Cargo.toml`. The `caches` action is `safe`. The `dependencies`, `builds`, and `custom` actions are `caution`.
+
+### Reset simulators
+
+With `--dangerous`, the `simulators` plugin offers to erase the apps, data, and settings in your simulator devices. The devices stay in Xcode. purger leaves out a device that is running and a device that holds less than 100 MB. The prompt names each device before you approve the reset.
+
+To keep other devices, list their names or patterns in `keep`. purger never resets those devices, and never removes them when the installed Xcode cannot run them.
+
+```toml
+[plugins.simulators]
+# Device names or patterns that purger never resets or removes. Upper and lower case must match.
+# Env var: PURGER_SIMULATORS__KEEP
+keep = ["iPhone 17 Pro", "Screenshots *"]
+```
+
+Run `purger clean simulators --dangerous --dry-run -v` to see the devices before you reset them.
 
 ## Risk tiers
 

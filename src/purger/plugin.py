@@ -350,6 +350,7 @@ def _require_strings(owner: str, field: str, values: tuple[object, ...]) -> None
 
 
 type FoundBy = Callable[[PluginSettings], Iterable[Path]]
+type ArgumentsFrom = Callable[[Sequence[Path], PluginSettings], Sequence[str]]
 
 
 @dataclass(frozen=True, init=False)
@@ -364,17 +365,22 @@ class RunCommand:
         with_sudo: Whether the command needs root, so purger asks for it.
         cache_folder_command: A command that prints the folder the cleanup
             empties. purger skips the cleanup when the answer is not safe to clean.
+        arguments_from: A function that receives the paths the action's size
+            measured and the plugin's settings, and returns the arguments to
+            add after `argv`. purger never runs the command when it returns none.
     """
 
     argv: tuple[str, ...]
     with_sudo: bool
     cache_folder_command: tuple[str, ...] | None
+    arguments_from: ArgumentsFrom | None
 
     def __init__(
         self,
         *argv: str,
         with_sudo: bool = False,
         cache_folder_command: tuple[str, ...] | None = None,
+        arguments_from: ArgumentsFrom | None = None,
     ) -> None:
         """Store the command, rejecting an empty one.
 
@@ -382,6 +388,7 @@ class RunCommand:
             *argv: The command and its arguments.
             with_sudo: Whether the command needs root.
             cache_folder_command: A command that prints the folder the cleanup empties.
+            arguments_from: A function that finds the arguments to add after `argv`.
         """
         if not argv:
             msg = "RunCommand needs at least one argv word"
@@ -395,6 +402,7 @@ class RunCommand:
         object.__setattr__(self, "argv", argv)
         object.__setattr__(self, "with_sudo", with_sudo)
         object.__setattr__(self, "cache_folder_command", cache_folder_command)
+        object.__setattr__(self, "arguments_from", arguments_from)
 
 
 @dataclass(frozen=True, init=False)

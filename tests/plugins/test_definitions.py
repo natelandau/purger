@@ -200,7 +200,8 @@ _EXPECTED_ACTIONS: list[tuple[str, str, RiskLevel, tuple[str, ...] | None]] = [
     ("cocoapods", "cache", RiskLevel.CAUTION, ("pod", "cache", "clean", "--all")),
     ("swiftpm", "purge-cache", RiskLevel.CAUTION, ("swift", "package", "purge-cache")),
     ("swiftpm", "artifacts", RiskLevel.CAUTION, None),
-    ("simulators", "unavailable", RiskLevel.SAFE, ("xcrun", "simctl", "delete", "unavailable")),
+    ("simulators", "unavailable", RiskLevel.SAFE, ("xcrun", "simctl", "delete")),
+    ("simulators", "reset", RiskLevel.DANGEROUS, ("xcrun", "simctl", "erase")),
 ]
 
 

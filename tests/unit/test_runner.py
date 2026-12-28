@@ -461,3 +461,37 @@ def test_probe_output_none_when_command_cannot_run(mocker: MockerFixture) -> Non
 
     # When / Then
     assert probe_output(["tool", "where"], timeout=5) is None
+
+
+def test_run_action_runs_found_arguments(mocker: MockerFixture) -> None:
+    """Verify the command runs with the arguments found when it was measured."""
+    # Given
+    run = mocker.patch("purger.runner.run_command", autospec=True, return_value=make_completed())
+    report = _report(
+        cleanup=RunCommand("tool", "erase", arguments_from=lambda _paths, _settings: ["changed"])
+    )
+    report.found_arguments = ("A", "B")
+
+    # When
+    run_action(report, home=Path("/home/me"), verbose=False, interactive=False)
+
+    # Then
+    assert report.status is Status.DONE
+    assert run.call_args.args[0] == ["tool", "erase", "A", "B"]
+
+
+def test_run_action_never_runs_command_without_its_arguments(mocker: MockerFixture) -> None:
+    """Verify a command that needs found arguments fails rather than runs without them."""
+    # Given
+    run = mocker.patch("purger.runner.run_command", autospec=True)
+    report = _report(
+        cleanup=RunCommand("tool", "erase", arguments_from=lambda _paths, _settings: [])
+    )
+
+    # When
+    run_action(report, home=Path("/home/me"), verbose=False, interactive=False)
+
+    # Then
+    assert report.status is Status.FAILED
+    assert "tool erase" in (report.error or "")
+    run.assert_not_called()

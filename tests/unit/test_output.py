@@ -798,3 +798,46 @@ def test_vv_long_label_never_cuts_the_size_at_80_columns() -> None:
     assert human_size(187_100_000) in text
     assert "artifacts" in text
     assert "…" not in text
+
+
+@pytest.mark.parametrize(
+    ("found", "expected"),
+    [(("A", "B"), ["tool", "erase", "A", "B"]), ((), None)],
+    ids=["found", "nothing-found"],
+)
+def test_document_shows_found_arguments(found: tuple[str, ...], expected: list[str] | None) -> None:
+    """Verify the JSON command is the whole command, or null when nothing would run."""
+    # Given
+    report = ActionReport(
+        action=make_action(
+            cleanup=RunCommand("tool", "erase", arguments_from=lambda _paths, _settings: ["x"])
+        ),
+        size_bytes=1,
+        resolved_paths=[],
+        found_arguments=found,
+    )
+    plugin_report = PluginReport(
+        plugin=make_plugin(), total_size_bytes=1, actions=[report], settings=EMPTY_SETTINGS
+    )
+
+    # When
+    document = info_document([plugin_report], [])
+
+    # Then
+    assert document["plugins"][0]["actions"][0]["command"] == expected
+
+
+def test_action_summary_shows_found_arguments() -> None:
+    """Verify the dry-run line shows the whole command that would run."""
+    # Given
+    report = ActionReport(
+        action=make_action(
+            cleanup=RunCommand("tool", "erase", arguments_from=lambda _paths, _settings: ["x"])
+        ),
+        size_bytes=1,
+        resolved_paths=[],
+        found_arguments=("A", "B"),
+    )
+
+    # When / Then
+    assert action_summary(report) == "would run tool erase A B"

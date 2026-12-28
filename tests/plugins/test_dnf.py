@@ -1,5 +1,6 @@
 """Tests for the dnf plugin."""
 
+import dataclasses
 from pathlib import Path
 
 import pytest
@@ -38,7 +39,9 @@ def test_dnf_total_size_counts_only_rpm_files_from_dnf4_and_dnf5(
         name=dnf.PLUGIN.name,
         description=dnf.PLUGIN.description,
         total_size=SizeOfPaths(*rooted),
-        actions=dnf.PLUGIN.actions,
+        actions=tuple(
+            dataclasses.replace(action, size=SizeOfPaths(*rooted)) for action in dnf.PLUGIN.actions
+        ),
     )
     mocker.patch("purger.sizing.invoking_home", return_value=tmp_path)
 

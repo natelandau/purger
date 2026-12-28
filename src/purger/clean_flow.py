@@ -66,6 +66,9 @@ def risky_prompt(plugin_name: str, report: ActionReport) -> str:
         # Before the help, which can hold several sentences the size must not attach to.
         text += f" (about {human_size(report.size_bytes)})"
     text += f": {action.description.strip().rstrip('.')}"
+    if report.found_arguments and report.details:
+        # The person must see which items the command names before agreeing to it.
+        text += f". It covers: {', '.join(row.label for row in report.details)}"
     if action.risk_level is RiskLevel.DANGEROUS:
         text += ". This may permanently delete data"
     if action.runs_with_sudo:
