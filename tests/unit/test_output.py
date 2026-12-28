@@ -230,6 +230,10 @@ def test_clean_document_sums_several_freed() -> None:
         (None, (5,), False),
         (100, (), False),
         (0, (None,), False),
+        (100, (40,), True),
+        (100, (0,), True),
+        (5_200_000_100, (5_200_000_000,), False),
+        (5_200_000_100, (None, 5_200_000_000), False),
     ],
     ids=[
         "all-known",
@@ -240,6 +244,10 @@ def test_clean_document_sums_several_freed() -> None:
         "unknown-total-size-known-action",
         "no-included-actions",
         "empty-total-size",
+        "known-falls-short",
+        "known-frees-nothing",
+        "known-gap-too-small-to-show",
+        "gap-too-small-to-show-with-unknown",
     ],
 )
 def test_is_partial_rules(
