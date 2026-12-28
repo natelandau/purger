@@ -1,3 +1,20 @@
+## v0.6.0 (2026-12-28)
+
+### Feat
+
+- **clean**: choose what to clean on one screen (#27)
+- **plugins**: clean desktop app and browser caches (#25)
+- **plugins**: clean Clang modules and Maestro temp folders (#24)
+- **claude-code**: clean temp folders of idle sessions (#23)
+- **simulators**: offer to reset simulator devices (#22)
+- **clean**: check a tool's cache folder before cleaning (#19)
+- **cli**: color cache sizes by how large they are (#18)
+
+### Fix
+
+- **plugins**: keep the Yarn 2+ package cache (#21)
+- **cli**: mark Partial purge when known sizes fall short (#20)
+
 ## v0.5.0 (2026-11-12)
 
 ### Feat
