@@ -1,13 +1,11 @@
 """Shared test factories."""
 
-import importlib
+import fcntl
 import os
-import pkgutil
 import shutil
 import sys
-from collections.abc import Callable, Sequence
-from functools import cache
-from types import ModuleType
+from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -15,7 +13,6 @@ from nclutils.sh import CompletedCommand
 from rich.table import Table
 from rich.text import Text
 
-import purger
 from purger.plugin import (
     Action,
     DeletePaths,
@@ -27,63 +24,116 @@ from purger.plugin import (
     reset_run_caches,
 )
 
-_SPAWNERS = ("run_command", "run_interactive")
-
 # Settings for a report built by hand, where no setting is read.
 EMPTY_SETTINGS = PluginSettings(plugin="p", values={})
+# Programs that cannot change anything, so tests can exercise the real spawn path.
 _HARMLESS = frozenset({"echo", "true", "false"})
 
 
-@cache
-def _import_all() -> None:
-    """Import every purger module once per session, plugins included."""
-    for info in pkgutil.walk_packages(purger.__path__, prefix="purger."):
-        importlib.import_module(info.name)
+@pytest.fixture
+def sandbox_home(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Return the empty home folder that purger sees during the test.
+
+    It is apart from `tmp_path`, so a test that lists its own folder does not find it.
+    """
+    return tmp_path_factory.mktemp("home")
 
 
-def _purger_modules() -> list[ModuleType]:
-    """Return every imported purger module."""
-    _import_all()
-    return [module for name, module in sys.modules.items() if name.startswith("purger.")]
+def _folder_of(descriptor: int) -> Path:
+    """Return the path of an open folder."""
+    if sys.platform == "darwin":
+        return Path(
+            os.fsdecode(fcntl.fcntl(descriptor, fcntl.F_GETPATH, bytes(1024)).rstrip(b"\0"))
+        )
+    return Path(f"/proc/self/fd/{descriptor}").readlink()
+
+
+class _SandboxGuard:
+    """Fail a file change outside the sandbox, and any real program, while a test runs.
+
+    An audit hook sees every call that Python makes, whichever function a test
+    or purger uses. Python cannot remove a hook, so `sandbox` turns it on for
+    each test only.
+    """
+
+    sandbox: Path | None = None
+
+    def __call__(self, event: str, args: tuple[object, ...]) -> None:
+        """Receive every audit event of the process and check the ones that change something."""
+        if self.sandbox is None:
+            return
+        match event, args:
+            case (("os.remove" | "os.rmdir" | "shutil.rmtree"), (path, folder, *_)):
+                self._check_path(path, folder=folder)
+            case "os.rename", (source, target, source_folder, target_folder):
+                self._check_path(source, folder=source_folder)
+                self._check_path(target, folder=target_folder)
+            case "os.truncate", (path, *_):
+                self._check_path(path)
+            case "open", (path, _, int(flags)) if flags & (
+                os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC
+            ):
+                self._check_path(path)
+            case (("subprocess.Popen" | "os.posix_spawn"), (program, argv, *_)):
+                self._check_program(program, argv=argv)
+            case "os.system", _:
+                self._refuse_program(args)
+
+    def _check_path(self, path: object, *, folder: object = None) -> None:
+        """Refuse a change to a path outside the sandbox."""
+        # An open file is named by its descriptor, and was checked when it was opened.
+        if not isinstance(path, str | bytes | os.PathLike):
+            return
+        base = _folder_of(folder) if isinstance(folder, int) and folder >= 0 else Path.cwd()
+        target = base / os.fsdecode(path)
+        # Resolves the parent only, since a change to a link leaves its target alone.
+        location = target.parent.resolve() / target.name
+        # Python writes bytecode when a test is the first to import a module.
+        if location.is_relative_to("/dev") or "__pycache__" in location.parts:
+            return
+        if self.sandbox is None or not location.is_relative_to(self.sandbox):
+            msg = f"test tried to change {target}, outside the test sandbox {self.sandbox}"
+            raise AssertionError(msg)
+
+    def _check_program(self, program: object, *, argv: object) -> None:
+        """Refuse a program unless it is harmless or does not exist."""
+        name = os.fsdecode(program) if isinstance(program, str | bytes | os.PathLike) else ""
+        if Path(name).name not in _HARMLESS and (not name or shutil.which(name) is not None):
+            self._refuse_program(argv)
+
+    @staticmethod
+    def _refuse_program(argv: object) -> None:
+        msg = f"test ran a real command without mocking it: {argv!r}"
+        raise AssertionError(msg)
+
+
+_sandbox_guard = _SandboxGuard()
+sys.addaudithook(_sandbox_guard)
 
 
 @pytest.fixture(autouse=True)
-def _block_real_commands(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Make every command purger could spawn raise unless the test mocks it.
+def _sandbox_machine(
+    sandbox_home: Path, tmp_path_factory: pytest.TempPathFactory
+) -> Iterator[None]:
+    """Keep every test away from the real home, processes, programs, and files.
 
-    A cleanup command that escapes a test would prune this machine's real caches.
-    Each module binds `run_command` at import, so each binding is replaced. A test's
-    own `mocker.patch` of the same name layers on top and wins. Commands that
-    cannot change anything still run, so tests can exercise the real spawn path.
+    A test can patch the home and the processes again for its own case. Nothing
+    may turn the guard off: a cleanup that escapes a test would remove real files.
     """
-
-    def guard(real: Callable[..., object]) -> Callable[..., object]:
-        def run(argv: Sequence[str], *args: object, **kwargs: object) -> object:
-            # `run_interactive(..., sudo=True)` prepends sudo itself.
-            program = "sudo" if kwargs.get("sudo") else argv[0]
-            if program in _HARMLESS or shutil.which(program) is None:
-                return real(argv, *args, **kwargs)
-            msg = f"test ran a real command without mocking it: {argv!r}"
-            raise AssertionError(msg)
-
-        return run
-
-    for module in _purger_modules():
-        for name in _SPAWNERS:
-            if hasattr(module, name):
-                monkeypatch.setattr(module, name, guard(getattr(module, name)))
+    # Its own context, since a test that undoes the shared `monkeypatch` must stay sandboxed.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("HOME", str(sandbox_home))
+        patch.setattr("purger.safety.find_user_home_dir", lambda: sandbox_home)
+        patch.setattr("psutil.process_iter", lambda _attrs=None: iter(()))
+        patch.setattr(_sandbox_guard, "sandbox", tmp_path_factory.getbasetemp().resolve())
+        yield
 
 
 @pytest.fixture(autouse=True)
 def _isolate_config_file(
     tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Point config lookup at an empty directory and drop every purger env var.
-
-    A developer's real config file or `PURGER_*` variables must never change a result.
-    """
-    for name in [name for name in os.environ if name.startswith("PURGER_")]:
-        monkeypatch.delenv(name)
+    """Point config lookup at an empty directory, so a developer's real file never changes a result."""
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path_factory.mktemp("xdg")))
 
 

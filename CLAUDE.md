@@ -4,6 +4,8 @@
 
 `purger clean` and the plugin commands (`uv cache prune`, `brew cleanup`, `docker ... prune`, and the others) delete real caches on this machine. Use `purger info`, `purger clean --dry-run`, and the tests. Tests mock every tool command and delete only inside `tmp_path`.
 
+The `_sandbox_machine` fixture in `tests/conftest.py` gives every test an empty home and an empty process list. It fails any test that starts a real program, or that writes, moves, or deletes a file outside pytest's temp folder. Never bypass or loosen it. `tests/__init__.py` drops the environment variables of your shell.
+
 ## Checks
 
 - `uv run duty test` and `uv run duty lint`. `test` and the prek step of `lint` skip work when the tree already passed. The ruff, ty, and typos checks always run. A filtered `uv run duty test -k NAME` always runs. Do not clear caches to force a run.
