@@ -1,6 +1,7 @@
 """Execute approved cleanup actions."""
 
 import logging
+import shlex
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -54,19 +55,29 @@ def _describe_failure(exc: Exception, *, explain: Callable[[str], str | None] | 
     return message
 
 
-class _PathDeletionError(Exception):
-    """A resolved path could not be deleted; the message names the path."""
+class _CleanupError(Exception):
+    """A cleanup could not be done; the message says what and why."""
 
 
-def _run_command_action(command: RunCommand, *, verbose: bool, interactive: bool) -> None:
-    """Run the tool's own cleanup command."""
+def _run_command_action(
+    report: ActionReport, command: RunCommand, *, verbose: bool, interactive: bool
+) -> None:
+    """Run the tool's own cleanup command.
+
+    Raises:
+        _CleanupError: If the command needs found arguments and has none.
+    """
+    argv = report.command_argv
+    if argv is None:
+        msg = f"refusing to run `{shlex.join(command.argv)}` without the arguments it needs"
+        raise _CleanupError(msg)
     if command.with_sudo and interactive:
-        run_interactive(list(command.argv), sudo=True, check=True)
+        run_interactive(list(argv), sudo=True, check=True)
     elif command.with_sudo:
         # `-n` makes sudo fail instead of waiting for a password no one can type.
-        run_command(["sudo", "-n", *command.argv], stream=False)
+        run_command(["sudo", "-n", *argv], stream=False)
     else:
-        run_command(list(command.argv), stream=verbose)
+        run_command(list(argv), stream=verbose)
 
 
 def _delete_paths(report: ActionReport, *, home: Path) -> None:
@@ -77,7 +88,7 @@ def _delete_paths(report: ActionReport, *, home: Path) -> None:
     own path, so the rest of the action's paths are still removed.
 
     Raises:
-        _PathDeletionError: If any path could not be deleted. The message names
+        _CleanupError: If any path could not be deleted. The message names
             every failed path.
     """
     failures: list[str] = []
@@ -90,7 +101,7 @@ def _delete_paths(report: ActionReport, *, home: Path) -> None:
         except OSError as exc:
             failures.append(f"{path}: {exc}")
     if failures:
-        raise _PathDeletionError("\n".join(failures))
+        raise _CleanupError("\n".join(failures))
 
 
 def run_action(report: ActionReport, *, home: Path, verbose: bool, interactive: bool) -> None:
@@ -110,10 +121,10 @@ def run_action(report: ActionReport, *, home: Path, verbose: bool, interactive: 
     try:
         cleanup = report.action.cleanup
         if isinstance(cleanup, RunCommand):
-            _run_command_action(cleanup, verbose=verbose, interactive=interactive)
+            _run_command_action(report, cleanup, verbose=verbose, interactive=interactive)
         else:
             _delete_paths(report, home=home)
-    except (ShellCommandError, UnicodeDecodeError, _PathDeletionError, OSError) as exc:
+    except (ShellCommandError, UnicodeDecodeError, _CleanupError, OSError) as exc:
         logger.debug("Action %s failed", report.action.name, exc_info=True)
         report.status = Status.FAILED
         report.error = _describe_failure(exc, explain=report.action.explain_failure)

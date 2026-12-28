@@ -401,9 +401,9 @@ def action_summary(report: ActionReport) -> str:
         str: The item count and size for a path action, or the command it runs.
     """
     command = report.action.cleanup_command
-    if command is not None:
+    if command is not None and report.command_argv is not None:
         sudo = "sudo " if command.with_sudo else ""
-        return f"would run {sudo}{shlex.join(command.argv)}"
+        return f"would run {sudo}{shlex.join(report.command_argv)}"
     count = len(report.resolved_paths)
     noun = "item" if count == 1 else "items"
     return f"would delete {count} {noun}, {_size_text(report.size_bytes)}"
@@ -411,13 +411,12 @@ def action_summary(report: ActionReport) -> str:
 
 def _action_dict(report: ActionReport) -> dict[str, Any]:
     action = report.action
-    command = action.cleanup_command
     return {
         "name": action.name,
         "tier": action.risk_level.value,
         "help": action.description,
         "size_bytes": report.size_bytes,
-        "command": list(command.argv) if command is not None else None,
+        "command": list(report.command_argv) if report.command_argv is not None else None,
         "paths": [str(p) for p in report.resolved_paths],
         "needs_sudo": action.runs_with_sudo,
         "details": [

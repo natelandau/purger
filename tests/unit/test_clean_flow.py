@@ -11,8 +11,10 @@ from purger.clean_flow import CleanOptions, plan_clean, risky_prompt, safe_promp
 from purger.plugin import (
     RiskLevel,
     RunCommand,
+    SizeOfPaths,
 )
 from purger.reports import ActionReport, PluginReport, Status
+from purger.sizing import measure_action
 from tests.conftest import EMPTY_SETTINGS, make_action, make_plugin
 
 
@@ -474,3 +476,23 @@ def test_plan_clean_never_offers_an_unsafe_action(risk_level: RiskLevel) -> None
     assert approved == [fine]
     assert len(confirm.prompts) == 1
     assert (unsafe.status, unsafe.error) == (Status.SKIPPED, "bad folder")
+
+
+def test_risky_prompt_names_what_a_found_command_covers(tmp_path: Path) -> None:
+    """Verify a person sees which items a command names, even without -v, before approving it."""
+    # Given a command whose arguments come from the measured paths
+    for name in ("iPad", "iPhone"):
+        (tmp_path / name).write_bytes(b"x" * 10_000)
+    action = make_action(
+        risk_level=RiskLevel.DANGEROUS,
+        cleanup=RunCommand(
+            "tool", "erase", arguments_from=lambda paths, _: [path.name for path in paths]
+        ),
+        size=SizeOfPaths(found_by=lambda _: [tmp_path / "iPad", tmp_path / "iPhone"]),
+    )
+
+    # When
+    prompt = risky_prompt("p", measure_action(action, settings=EMPTY_SETTINGS))
+
+    # Then
+    assert "iPad, iPhone" in prompt

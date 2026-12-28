@@ -503,6 +503,19 @@ PLUGIN = Plugin(
             # reports the reason. A wrong setting in the tool then cannot
             # make the cleanup remove other files. If you leave this out,
             # purger does not check the folder.
+            #
+            # `arguments_from` is a function that receives the paths that the
+            # `SizeOfPaths` of the action measured, and the settings. It
+            # returns a list of arguments, and purger adds them after the
+            # other words of the command. Use it when the command must name
+            # the items to clean, such as devices. Make the arguments from
+            # the paths, so that the command removes only what purger
+            # measured. If the function returns no arguments, the action has
+            # nothing to clean. If it raises an exception, purger skips the
+            # action and reports the reason. The prompt of a CAUTION or
+            # DANGEROUS action lists the label of each `size_breakdown` row,
+            # so write labels that tell the person which items the command
+            # names. If you leave this out, the command runs as written.
             cleanup=RunCommand(
                 "example-tool", "cache", "prune", cache_folder_command=EXAMPLE_TOOL_HOME_COMMAND
             ),

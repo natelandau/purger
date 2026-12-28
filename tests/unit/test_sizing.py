@@ -2,6 +2,7 @@
 
 import logging
 import os
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 from unittest.mock import MagicMock
@@ -15,6 +16,7 @@ from purger.clean_flow import CleanOptions, plan_clean
 from purger.config import Config
 from purger.plugin import (
     Action,
+    ArgumentsFrom,
     DeletePaths,
     PathSizes,
     Plugin,
@@ -41,7 +43,7 @@ from purger.sizing import (
     parse_human_size,
     printed_directory,
 )
-from tests.conftest import make_action, make_plugin
+from tests.conftest import EMPTY_SETTINGS, make_action, make_plugin
 
 
 @pytest.mark.parametrize(
@@ -1344,3 +1346,63 @@ def test_cache_folder_command_that_fails_blocks_the_action() -> None:
 
     # When / Then
     assert _unsafe_reason_of(cleanup) is not None
+
+
+def test_measure_action_builds_arguments_from_the_measured_paths(tmp_path: Path) -> None:
+    """Verify a command names exactly the paths that were measured and shown."""
+    # Given
+    for name in ("a", "b"):
+        (tmp_path / name).write_bytes(b"x" * 10_000)
+    action = make_action(
+        cleanup=RunCommand(
+            "tool", "erase", arguments_from=lambda paths, _: [path.name for path in paths]
+        ),
+        size=SizeOfPaths(found_by=lambda _: [tmp_path / "a", tmp_path / "b"]),
+    )
+
+    # When
+    report = measure_action(action, settings=EMPTY_SETTINGS)
+
+    # Then
+    assert report.command_argv == ("tool", "erase", "a", "b")
+
+
+def _raise_value_error(_paths: object, _settings: object) -> list[str]:
+    msg = "cannot list"
+    raise ValueError(msg)
+
+
+@pytest.mark.parametrize(
+    ("arguments_from", "status", "error"),
+    [
+        (lambda _paths, _settings: [], Status.NOTHING_TO_CLEAN, None),
+        (_raise_value_error, Status.SKIPPED, "cannot list"),
+        (lambda _paths, _settings: "AB", Status.SKIPPED, "AB"),
+        (lambda _paths, _settings: [Path("/A")], Status.SKIPPED, "/A"),
+    ],
+    ids=["none-found", "raises", "bare-string", "not-strings"],
+)
+def test_command_without_found_arguments_is_never_offered(
+    arguments_from: Callable[[object, object], object], status: Status, error: str | None
+) -> None:
+    """Verify a command that lacks its arguments is not offered, and a failure says why."""
+    # Given
+    action = make_action(
+        cleanup=RunCommand("tool", "erase", arguments_from=cast("ArgumentsFrom", arguments_from)),
+        size=SizeComputedBy(lambda: 5_000),
+    )
+    plugin = make_plugin(actions=(action,))
+
+    # When
+    plugin_report = measure_plugin(plugin, include_dangerous=False, settings=EMPTY_SETTINGS)
+    approved = plan_clean(
+        [plugin_report], CleanOptions(yes=True), confirm=lambda _: True, sudo_ready=lambda: True
+    )
+
+    # Then
+    report = plugin_report.actions[0]
+    assert report.command_argv is None
+    assert report.status is status
+    assert (error is None) == (report.error is None)
+    assert (error or "") in (report.error or "")
+    assert approved == []

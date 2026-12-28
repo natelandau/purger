@@ -336,6 +336,18 @@ def _as_path(item: object) -> Path:
     return path
 
 
+def _converted[T](found: Iterable[object], *, convert: Callable[[object], T]) -> list[T]:
+    """Convert each item a plugin function returned, rejecting a bare string.
+
+    Raises:
+        TypeError: If the result is a string, which would split into its characters.
+    """
+    if isinstance(found, str | bytes):
+        msg = f"expected a list, got {found!r}"
+        raise TypeError(msg)
+    return [convert(item) for item in found]
+
+
 def _found_paths(
     found_by: FoundBy, *, label: str, settings: PluginSettings, deleted: bool
 ) -> list[Path] | None:
@@ -350,12 +362,8 @@ def _found_paths(
     """
     try:
         found = found_by(settings)
-        # A string is iterable, so it would otherwise split into one-character paths.
-        if isinstance(found, str | bytes):
-            msg = f"expected paths, got {found!r}"
-            raise TypeError(msg)  # noqa: TRY301 - one log line for every bad result
         # A path returned twice would be counted and listed twice.
-        return list(dict.fromkeys(_as_path(item) for item in found))
+        return list(dict.fromkeys(_converted(found, convert=_as_path)))
     except Exception as exc:  # noqa: BLE001 - plugin-supplied code can raise anything
         if not deleted:
             logger.debug("cannot find paths for %s: %s", label, exc)
@@ -448,6 +456,34 @@ def _unsafe_reason(action: Action, *, outputs: _SizeOutputs) -> str | None:
     return None
 
 
+def _as_argument(item: object) -> str:
+    """Return one command argument, rejecting anything but a string.
+
+    Raises:
+        TypeError: If the item is not a string.
+    """
+    if not isinstance(item, str):
+        msg = f"expected a string, got {item!r}"
+        raise TypeError(msg)
+    return item
+
+
+def _find_arguments(report: ActionReport, *, settings: PluginSettings) -> None:
+    """Record the arguments a command needs, or why it cannot run without them."""
+    command = report.action.cleanup_command
+    if command is None or command.arguments_from is None:
+        return
+    try:
+        found = command.arguments_from(report.resolved_paths, settings)
+        report.found_arguments = tuple(_converted(found, convert=_as_argument))
+    except Exception as exc:  # noqa: BLE001 - plugin-supplied code can raise anything
+        report.unsafe_reason = f"cannot find what to clean: {exc}"
+        return
+    if not report.found_arguments:
+        # Nothing will run, so nothing is freed, whatever the size source says.
+        report.size_bytes = 0
+
+
 def measure_action(
     action: Action,
     *,
@@ -462,7 +498,8 @@ def measure_action(
         settings: The plugin's settings for this run, which `found_by` functions receive.
         size_outputs: Outputs of size commands already run in this measurement,
             so a command that several sizes read runs only once.
-        with_details: Also build the rows that break the size down.
+        with_details: Also build the rows that break the size down. A command that
+            finds its arguments gets them regardless.
 
     Returns:
         ActionReport: The size in bytes (None when unknown), the resolved paths,
@@ -486,7 +523,10 @@ def measure_action(
     report = ActionReport(
         action=action, size_bytes=measured.size_bytes, resolved_paths=measured.paths
     )
-    if with_details and (measured.path_sizes or action.size_breakdown is not None):
+    _find_arguments(report, settings=settings)
+    # A command that names items found on disk always lists them, so its prompt can show them.
+    names_items = action.cleanup_command is not None and action.cleanup_command.arguments_from
+    if (with_details or names_items) and (measured.path_sizes or action.size_breakdown is not None):
         report.details = action_details(action=action, sizes=measured.path_sizes, settings=settings)
     return report
 
@@ -555,7 +595,9 @@ def measure_plugin(
         )
     ]
     for report in reports:
-        report.unsafe_reason = _unsafe_reason(report.action, outputs=outputs)
+        report.unsafe_reason = report.unsafe_reason or _unsafe_reason(
+            report.action, outputs=outputs
+        )
     return PluginReport(
         plugin=plugin,
         total_size_bytes=_plugin_total(plugin, reports=reports, settings=settings, outputs=outputs),

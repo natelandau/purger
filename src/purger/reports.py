@@ -35,6 +35,7 @@ class ActionReport:
 
     `unsafe_reason` says why the action must not run, such as a tool that names
     the home folder as its cache, or is None when nothing blocks it.
+    `found_arguments` holds what the command's `arguments_from` returned.
     """
 
     action: Action
@@ -44,6 +45,19 @@ class ActionReport:
     error: str | None = None
     details: list[SizeBreakdownRow] = field(default_factory=list)
     unsafe_reason: str | None = None
+    found_arguments: tuple[str, ...] = ()
+
+    @property
+    def command_argv(self) -> tuple[str, ...] | None:
+        """Return the whole command to run, or None when there is none to run.
+
+        A command that needs found arguments and has none must not run, since
+        without them it could act on more than was measured.
+        """
+        command = self.action.cleanup_command
+        if command is None or (command.arguments_from is not None and not self.found_arguments):
+            return None
+        return (*command.argv, *self.found_arguments)
 
 
 @dataclass(kw_only=True)
