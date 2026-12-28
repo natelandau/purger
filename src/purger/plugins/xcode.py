@@ -45,7 +45,8 @@ PLUGIN = Plugin(
             description="Remove the compiled system modules that Clang and Swift share. The next build compiles them again.",
             cleanup=DeletePaths(found_by=compiled_clang_modules),
             skip_while_running=program_matching(
-                r"Xcode|xcodebuild|swiftc?|swift-(build|frontend|package|run|test)|clang(\+\+)?"
+                r"Xcode|xcodebuild|swiftc?|swift-(build|driver|frontend|package|run|test)"
+                r"|clang(\+\+)?|lldb(-dap)?"
             ),
         ),
         Action(

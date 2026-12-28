@@ -43,7 +43,7 @@ purger runs on macOS and Linux. Each supported tool is a plugin, and each plugin
 - `thumbnails` (Linux): the desktop file thumbnail cache.
 - `trash` (macOS, Linux): everything in the Trash in your home folder. On macOS, the terminal needs Full Disk Access.
 - `uv` (macOS, Linux): unused cache entries, or the entire cache with `--dangerous`.
-- `xcode` (macOS): build products, compiled system modules, device debug symbols, and app archives. The compiled modules are skipped while Xcode or a build runs.
+- `xcode` (macOS): build products, compiled system modules, device debug symbols, and app archives. The compiled modules are skipped while Xcode, a build, or a debugger runs.
 - `yarn` (macOS, Linux): the global package cache of Yarn 1, even when yarn is no longer installed. purger does not clean the cache of later Yarn versions, because projects load packages from it.
 
 purger skips a plugin when its tool is not installed, is not running, is running a command that could use the files a cleanup removes, or does not apply to your platform. Some cleanups wait for an app to close. While that app runs, purger skips only that cleanup and prints a warning. Pass `-v` to list the skipped plugins and the reason for each. Run `purger clean --dry-run` to see the actions that would run, with their risk tiers.

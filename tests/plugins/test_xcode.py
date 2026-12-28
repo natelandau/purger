@@ -101,16 +101,19 @@ def test_module_cache_without_a_user_cache_folder_offers_nothing(mocker: MockerF
         (["/usr/bin/xcodebuild", "-scheme", "App"], True),
         (["swift", "build"], True),
         (["/toolchain/usr/bin/swift-build"], True),
+        (["/toolchain/usr/bin/swift-driver", "--driver-mode=swiftc", "a.swift"], True),
         (["/toolchain/usr/bin/swift-frontend", "-frontend", "-c"], True),
         (["/toolchain/usr/bin/clang", "-c", "a.c"], True),
         (["/toolchain/usr/bin/clang++", "-c", "a.cc"], True),
+        (["/toolchain/usr/bin/lldb", "a.out"], True),
+        (["/toolchain/usr/bin/lldb-dap"], True),
         (["/bin/zsh"], False),
         (["/toolchain/usr/bin/sourcekit-lsp"], False),
     ],
     ids=lambda value: Path(value[0]).name if isinstance(value, list) else None,
 )
 def test_module_cache_skips_while_a_build_runs(cmdline: list[str], expected: bool) -> None:
-    """Verify Xcode or a compiler holds back this cleanup, and an editor's index server does not."""
+    """Verify Xcode, a compiler, or a debugger holds back this cleanup, but no index server does."""
     # Given
     action = next(a for a in xcode.PLUGIN.actions if a.name == "module-cache")
     assert action.skip_while_running is not None
