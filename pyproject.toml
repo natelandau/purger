@@ -12,10 +12,10 @@
         "Topic :: Utilities",
     ]
     dependencies = [
-        "cyclopts>=5.4.0,<6",
+        "cyclopts>=5.10.0,<6",
         "nclutils>=4.0.0,<5.0.0",
         "prompt-toolkit>=3.0.53,<4",
-        "psutil>=7.0.0,<8",
+        "psutil>=7.2.2,<8",
         "rich>=15.0.0,<16",
 ]
     description = "Find and clean rebuildable developer caches to free disk space."
@@ -45,24 +45,24 @@
 
 [dependency-groups]
     dev = [
-        "commitizen>=4.19.3",
-        "coverage>=7.17.2",
-        "duty>=1.10.1",
-        "gate-cache>=0.12.0",
-        "prek>=0.5.10",
+        "commitizen>=4.21.2",
+        "coverage>=7.18.1",
+        "duty>=1.11.0",
+        "gate-cache>=0.13.0",
+        "prek>=0.6.2",
         "pytest-clarity>=1.0.1",
         "pytest-cov>=7.1.0",
         "pytest-mock>=3.17.0",
         "pytest-randomly>=5.1.0",
         "pytest-repeat>=0.9.4",
         "pytest-sugar>=1.1.1",
-        "pytest-xdist>=3.8.0",
+        "pytest-xdist>=3.9.0",
         "pytest>=9.2.0",
-        "ruff>=0.17.4",
-        "shellcheck-py>=0.11.0.1",
-        "ty>=0.0.100",
-        "types-psutil>=7.2.2.20260906",
-        "typos>=1.52.0",
+        "ruff>=0.17.8",
+        "shellcheck-py>=0.12.0.1",
+        "ty>=1.5.0",
+        "types-psutil>=7.2.2.20261223",
+        "typos>=1.53.0",
         "yamllint>=1.38.0",
     ]
 
