@@ -61,6 +61,7 @@ from purger.reports import (
 from purger.runner import sudo_ready
 from purger.selection_state import SelectionState
 from purger.sizing import measure_plugin
+from purger.styles import styled_tier
 from purger.terminal_screen import (
     ScreenOutcome,
     discard_typed_ahead,
@@ -420,7 +421,11 @@ def _print_plan(reports: list[PluginReport]) -> None:
         pp.info(NOTHING_ELSE_TO_CLEAN if skipped else NOTHING_TO_CLEAN)
         return
     for label, report in planned:
-        pp.dryrun(f"{label} ({report.action.risk_level.value}): {action_summary(report)}")
+        pp.dryrun(
+            Text.assemble(
+                label, " (", styled_tier(report.action.risk_level), f"): {action_summary(report)}"
+            )
+        )
 
 
 def _print_overview(reports: list[PluginReport], *, verbosity: int, by_action: bool) -> None:

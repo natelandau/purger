@@ -15,8 +15,8 @@ from rich.text import Text
 
 from purger.cleanup_menu import BusyRow, CleanupRow, RowGroup, selection_size
 from purger.details import merge, printable
-from purger.plugin import SizeBreakdownRow
-from purger.reports import size_text
+from purger.plugin import RiskLevel, SizeBreakdownRow
+from purger.styles import TIER_STYLES, freed_style, size_style, styled_size
 
 if TYPE_CHECKING:
     from purger.selection_state import SelectionState
@@ -47,6 +47,13 @@ _GAP = "  "
 _ACTIVE_STYLE = "cyan"
 _SELECTED_STYLE = "green"
 _ATTENTION_STYLE = "yellow"
+_GROUP_STYLES: dict[RowGroup, str] = {
+    RowGroup.SAFE: TIER_STYLES[RiskLevel.SAFE],
+    RowGroup.RECOVERABLE: TIER_STYLES[RiskLevel.CAUTION],
+    RowGroup.NOT_RECOVERABLE: TIER_STYLES[RiskLevel.CAUTION],
+    RowGroup.DANGEROUS: TIER_STYLES[RiskLevel.DANGEROUS],
+    RowGroup.BUSY: "dim",
+}
 
 type _Line = list[Segment]
 
@@ -99,11 +106,16 @@ def _shorten(text: str, width: int, *, symbols: _Symbols) -> str:
     return f"{set_cell_size(text, kept).rstrip()}{symbols.ellipsis}"[: max(width, 0)]
 
 
-def _label_and_size(label: str, size: str, *, width: int, symbols: _Symbols) -> Text:
+def _segments(console: Console, text: Text) -> "_Line":
+    """Draw one line of text, keeping its base style, which `Text.render` drops without spans."""
+    return list(Segment.apply_style(text.render(console), style=console.get_style(text.style)))
+
+
+def _label_and_size(label: str, size: Text, *, width: int, symbols: _Symbols) -> Text:
     """Put a size at the right edge, cutting only the label to make room."""
-    room = max(width - cell_len(size) - len(_GAP), 0)
+    room = max(width - size.cell_len - len(_GAP), 0)
     shown = _shorten(label, room, symbols=symbols)
-    return Text(f"{set_cell_size(shown, room)}{_GAP}{size}")
+    return Text.assemble(f"{set_cell_size(shown, room)}{_GAP}", size)
 
 
 @dataclass(frozen=True)
@@ -134,7 +146,7 @@ class _Screen:
                 body += self._details_pane(
                     console, width=self.width, height=details_height, symbols=symbols
                 )
-        keys = list(self._key_line(symbols=symbols).render(console))
+        keys = _segments(console, self._key_line(symbols=symbols))
         # The panes have a smallest size, so a tiny terminal shows only a part of them.
         for line in [*body[: max(body_height, 0)], keys]:
             yield from Segment.adjust_line_length(line, self.width, pad=False)
@@ -164,7 +176,9 @@ class _Screen:
         content = [
             self._row(line, widths=widths, width=inner, symbols=symbols)
             if isinstance(line, CleanupRow | BusyRow)
-            else Text(f" {line or ''}", style="bold")
+            else Text(f" {line}", style=f"bold {_GROUP_STYLES[line]}")
+            if line
+            else Text()
             for line in shown
         ]
         title = _LIST_TITLE
@@ -185,7 +199,7 @@ class _Screen:
                 width=width,
                 symbols=symbols,
             ),
-            content=[list(text.render(console)) for text in content],
+            content=[_segments(console, text) for text in content],
             width=width,
             height=height,
             is_active=True,
@@ -201,13 +215,15 @@ class _Screen:
     ) -> Text:
         """Return one line of the list."""
         if isinstance(row, BusyRow):
-            mark, sudo = (" ", ""), ""
+            # Space that cannot be cleaned this run needs no emphasis.
+            mark, sudo, size_color = (" ", ""), "", "dim"
         else:
             is_selected = self.state.is_selected(row)
             mark = (
                 (symbols.selected, _SELECTED_STYLE) if is_selected else (symbols.unselected, "dim")
             )
             sudo = _SUDO_MARK if row.needs_sudo else ""
+            size_color = size_style(row.size.known_bytes)
         is_highlighted = row is self._highlighted
         label = _shorten(row.label, widths.label, symbols=symbols)
         text = Text.assemble(
@@ -219,7 +235,8 @@ class _Screen:
             set_cell_size(label, widths.label),
             _GAP,
             (f"{sudo:<{widths.sudo}}", _ATTENTION_STYLE),
-            f"{row.size.text:>{widths.size}} ",
+            (f"{row.size.text:>{widths.size}}", size_color),
+            " ",
         )
         text.truncate(width)
         if is_highlighted:
@@ -260,7 +277,7 @@ class _Screen:
             texts = [
                 _label_and_size(
                     item.label,
-                    size_text(item.size_bytes),
+                    styled_size(item.size_bytes),
                     width=text_width,
                     symbols=symbols,
                 )
@@ -268,7 +285,7 @@ class _Screen:
             ]
             if len(shown) < len(items):
                 texts.append(Text(f"and {len(items) - len(shown)} more", style="dim"))
-            lines += [[], *(list(text.render(console)) for text in texts)]
+            lines += [[], *(_segments(console, text) for text in texts)]
         return _pane(
             console,
             title=Text(_DETAILS_TITLE, style="bold"),
@@ -297,8 +314,12 @@ class _Screen:
                 parts.append(Text(RUNS_WITH_SUDO, style=_ATTENTION_STYLE))
             for report in row.reports:
                 if row.group is RowGroup.SAFE:
-                    heading = f"{report.action.label}{_GAP}{size_text(report.size_bytes)}"
-                    parts.append(Text(heading, style="bold"))
+                    parts.append(
+                        Text.assemble(
+                            (f"{report.action.label}{_GAP}", "bold"),
+                            styled_size(report.size_bytes),
+                        )
+                    )
                 parts.append(Text(report.action.description))
             if row.size_limit is not None:
                 limit = human_size(row.size_limit)
@@ -330,8 +351,9 @@ class _Screen:
         selected = state.selected_rows
         approved = state.menu.approved
         count = f"{len(approved)} safe + {len(selected)}" if approved else str(len(selected))
-        size = selection_size([*approved, *selected]).text
-        row_hints: list[tuple[str, str]] = []
+        size = selection_size([*approved, *selected])
+        clean = Text.assemble(f"clean {count} (", (size.text, freed_style(size.known_bytes)), ")")
+        row_hints: list[tuple[str, str | Text]] = []
         if isinstance(state.highlighted, CleanupRow):
             row_hints.append(
                 ("space", "skip" if state.is_selected(state.highlighted) else "select")
@@ -340,7 +362,7 @@ class _Screen:
         if state.filter_text:
             row_hints.append(("esc", "clear filter"))
         return _fitting_hints(
-            [("a", f"clean {count} ({size})"), ("q", "quit")],
+            [("a", clean), ("q", "quit")],
             row_hints,
             width=self.width,
             symbols=symbols,
@@ -399,8 +421,8 @@ def _scrolled(
 
 
 def _fitting_hints(
-    closing: Sequence[tuple[str, str]],
-    others: Sequence[tuple[str, str]],
+    closing: Sequence[tuple[str, str | Text]],
+    others: Sequence[tuple[str, str | Text]],
     *,
     width: int,
     symbols: _Symbols,
@@ -409,7 +431,7 @@ def _fitting_hints(
     line = Text()
     for place, (key, action) in enumerate([*closing, *others]):
         gap = f"{_GAP}{symbols.divider}{_GAP}" if place == len(closing) else _GAP
-        hint = Text.assemble(gap, (key, f"bold {_ACTIVE_STYLE}"), f" {action}")
+        hint = Text.assemble(gap, (key, f"bold {_ACTIVE_STYLE}"), " ", action)
         if place and line.cell_len + hint.cell_len > width:
             break
         line.append_text(hint)
