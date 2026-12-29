@@ -70,7 +70,7 @@ Run purger as your normal user. purger refuses to run as root. It asks for sudo 
 
 ## Quick start
 
-Start with `purger info`. It measures each cache and prints a table with one row for each tool: the size of its cache and a short description. A check in the `Partial purge` column means that a clean removes only part of that size. Sizes of 5 GB or more are red, and sizes from 1 GB to 5 GB are yellow. `purger info` deletes nothing.
+Start with `purger info`. It measures each cache and prints a table with one row for each tool: the size of its cache and a short description. A check in the `Partial purge` column means that a clean removes only part of that size. `purger info` deletes nothing.
 
 ```bash
 purger info

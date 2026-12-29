@@ -374,6 +374,25 @@ def test_render_results_interrupted_shows_unknown() -> None:
     assert table_row(table, "Total") == ["Total", "?", "?", "?"]
 
 
+@pytest.mark.parametrize(
+    ("status", "expected_name"),
+    [(Status.FAILED, "aaa \u2717"), (Status.DONE, "aaa")],
+)
+def test_render_results_marks_tool_with_failed_action(status: Status, expected_name: str) -> None:
+    """Verify a tool whose action failed is marked, so its row matches the error printed below."""
+    # Given
+    report = _ran("aaa", 100, 40, 60)
+    report.actions.append(
+        ActionReport(action=make_action(), size_bytes=60, resolved_paths=[], status=status)
+    )
+
+    # When
+    table = render_results([report])
+
+    # Then
+    assert table_row(table, expected_name)[0] == expected_name
+
+
 def test_render_results_totals_only_rows_with_both_sizes() -> None:
     """Verify totals skip a tool whose after size is unknown, so the Total row stays consistent."""
     # Given one tool that re-measured and one that did not

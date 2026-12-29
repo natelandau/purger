@@ -15,11 +15,21 @@ from rich.text import Text
 
 from purger.details import largest_first, merge, printable
 from purger.plugin import SizeBreakdownRow
-from purger.reports import ActionReport, PluginReport, SkippedPlugin, size_text, sum_known
+from purger.reports import (
+    ActionReport,
+    PluginReport,
+    SkippedPlugin,
+    Status,
+    size_text,
+    sum_known,
+)
+from purger.styles import size_style, styled_freed, styled_size, styled_tier
 
 SCHEMA_VERSION = 1
 
 _CHECK = "\u2713"
+_CROSS = "\u2717"
+_FAILED_STYLE = "bold red"
 
 
 def grand_total(reports: list[PluginReport]) -> int | None:
@@ -32,27 +42,6 @@ def grand_total(reports: list[PluginReport]) -> int | None:
         The sum of known total sizes, or None when no total size is known.
     """
     return sum_known(r.total_size_bytes for r in reports)
-
-
-# Fixed cutoffs, so a color means the same amount of space on every run.
-_VERY_LARGE_BYTES = 5_000_000_000
-_LARGE_BYTES = 1_000_000_000
-_SMALL_BYTES = 100_000_000
-
-
-def _size_style(size: int | None) -> str:
-    """Pick the style that draws the eye to the caches holding the most space."""
-    if size is None or size < _SMALL_BYTES:
-        return "dim"
-    if size >= _VERY_LARGE_BYTES:
-        return "bold red"
-    if size >= _LARGE_BYTES:
-        return "yellow"
-    return ""
-
-
-def _styled_size(size: int | None) -> Text:
-    return Text(size_text(size), style=_size_style(size))
 
 
 def is_partial(report: PluginReport) -> bool:
@@ -122,11 +111,18 @@ def render_table(reports: list[PluginReport]) -> Table:
     for report, partial in rows:
         table.add_row(
             f"[bold]{escape(report.plugin.name)}[/bold]",
-            _styled_size(report.total_size_bytes),
+            styled_size(report.total_size_bytes),
             _CHECK if partial else "",
             escape(report.plugin.description),
         )
     return table
+
+
+def _result_name(report: PluginReport) -> Text:
+    """Name a tool in the results table, marked when one of its actions failed."""
+    if any(action.status is Status.FAILED for action in report.actions):
+        return Text(f"{report.plugin.name} {_CROSS}", style=_FAILED_STYLE)
+    return Text(report.plugin.name, style="bold")
 
 
 def render_results(ran: list[PluginReport]) -> Table:
@@ -150,10 +146,10 @@ def render_results(ran: list[PluginReport]) -> Table:
         table.add_column(title, justify="right", footer=size_text(sum_known(values)))
     for report in sorted(ran, key=lambda r: largest_first(r.freed_bytes, r.plugin.name)):
         table.add_row(
-            f"[bold]{escape(report.plugin.name)}[/bold]",
-            size_text(report.total_size_bytes),
-            size_text(report.after_bytes),
-            size_text(report.freed_bytes),
+            _result_name(report),
+            styled_size(report.total_size_bytes),
+            styled_size(report.after_bytes),
+            styled_freed(report.freed_bytes),
         )
     return table
 
@@ -220,6 +216,7 @@ class _TreeRow:
     items: str = ""
     paths: tuple[str, ...] = ()
     dim: bool = False
+    size_style: str = ""
 
 
 class _RowTree:
@@ -246,7 +243,11 @@ class _RowTree:
             grid.add_column(width=size_width, justify="right", no_wrap=True)
             grid.add_column(overflow="fold")
             style = "dim" if row.dim else ""
-            grid.add_row(Text(row.label, style=style), Text(row.size, style=style), Text(row.items))
+            grid.add_row(
+                Text(row.label, style=style),
+                Text(row.size, style=style or row.size_style),
+                Text(row.items),
+            )
             row_last = row_index == last_row
             yield from _branch(console, options, grid, lead=Text(), last=row_last)
             # A path's lead keeps the row's own guide running while later rows follow.
@@ -280,6 +281,7 @@ def _detail_rows(
         _TreeRow(
             label=printable(row.label) if full else _shorten(printable(row.label)),
             size=size_text(row.size_bytes),
+            size_style=size_style(row.size_bytes),
             items=printable(", ".join(row.item_names)),
             paths=tuple(printable(str(path)) for path in row.paths) if full else (),
         )
@@ -316,7 +318,7 @@ def _header(report: PluginReport) -> Text:
     return Text.assemble(
         (report.plugin.name, "bold"),
         "  ",
-        _styled_size(report.total_size_bytes),
+        styled_size(report.total_size_bytes),
         f"  {report.plugin.description}",
         partial,
     )
@@ -341,13 +343,14 @@ def _rows_by_action(report: PluginReport, *, verbosity: int) -> list[RenderableT
         # An empty action ends as nothing_to_clean, so listing it would only add noise.
         if action.size_bytes == 0:
             continue
-        parts.append(
-            Padding(
-                f"{escape(action.action.name)} ({action.action.risk_level.value})"
-                f"  {size_text(action.size_bytes)}",
-                (0, 0, 0, 2),
-            )
+        line = Text.assemble(
+            action.action.name,
+            " (",
+            styled_tier(action.action.risk_level),
+            ")  ",
+            styled_size(action.size_bytes),
         )
+        parts.append(Padding(line, (0, 0, 0, 2)))
         if action.details:
             parts.append(_indented(_detail_rows(action.details, verbosity=verbosity)))
     return parts
