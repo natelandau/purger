@@ -1,3 +1,9 @@
+## v0.7.0 (2026-12-31)
+
+### Feat
+
+- **output**: color sizes, risk tiers, and failed tools (#28)
+
 ## v0.6.0 (2026-12-28)
 
 ### Feat
